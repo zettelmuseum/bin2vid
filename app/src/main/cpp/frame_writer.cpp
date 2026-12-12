@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 
 namespace {
 constexpr int kWidth = 1920;
@@ -158,7 +159,8 @@ Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSample(
     AndroidBitmapInfo info{};
     if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS
             || info.width != kWidth || info.height != kHeight
-            || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888) {
+            || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888
+            || info.stride < static_cast<uint32_t>(kWidth * 4)) {
         throw_io(env, "Das dekodierte Bild muss 1920x1080 ARGB_8888 sein.");
         return nullptr;
     }
@@ -184,16 +186,18 @@ Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSample(
     }
 
     prepare_basis();
-    auto* observed = static_cast<const uint32_t*>(pixels);
+    auto* observed = static_cast<const uint8_t*>(pixels);
+    const int observed_stride = static_cast<int>(info.stride);
     jint decoded[kCells] = {};
     for (int cell = 0; cell < cell_limit; ++cell) {
         const int origin_x = (cell % kGridWidth) * kTile;
         const int origin_y = (cell / kGridWidth) * kTile;
         float correlations[4] = {0, 0, 0, 0};
         for (int row = 0; row < kTile; ++row) {
-            const int offset = (origin_y + row) * kWidth + origin_x;
+            const int offset = (origin_y + row) * observed_stride + origin_x * 4;
             for (int col = 0; col < kTile; ++col) {
-                const uint32_t actual = observed[offset + col];
+                uint32_t actual;
+                std::memcpy(&actual, observed + offset + col * 4, sizeof(actual));
                 const uint32_t expected = static_cast<uint32_t>(reference[offset + col]);
                 const int actual_y = (77 * ((actual >> 16) & 255)
                         + 150 * ((actual >> 8) & 255) + 29 * (actual & 255)) >> 8;
