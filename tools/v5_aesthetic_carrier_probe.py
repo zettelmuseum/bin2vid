@@ -91,8 +91,10 @@ def main():
   ff(["ffmpeg","-y","-v","error","-framerate","24","-i",str(td/"f-%03d.png"),"-frames:v",str(FRAMES),"-c:v","ffv1","-level","3","-pix_fmt","yuv444p",str(master)])
   profiles={
    "h264_12m_ip":["-c:v","libx264","-b:v","12M","-maxrate","12M","-bufsize","24M","-g","48","-pix_fmt","yuv420p"],
-   "vp9_8m_all_i":["-c:v","libvpx-vp9","-b:v","8M","-g","1","-pix_fmt","yuv420p"]}
-  result={"payload_bytes_per_frame":PAYLOAD,"nominal_bytes_per_second":PAYLOAD*24,"quote_overlay":"large centered foreground panel","profiles":{}}
+   "vp9_8m_all_i":["-c:v","libvpx-vp9","-b:v","8M","-g","1","-pix_fmt","yuv420p"],
+   "h264_12m_ip_720p":["-vf","scale=1280:720:flags=lanczos","-c:v","libx264","-b:v","12M","-maxrate","12M","-bufsize","24M","-g","48","-pix_fmt","yuv420p"],
+   "vp9_8m_all_i_720p":["-vf","scale=1280:720:flags=lanczos","-c:v","libvpx-vp9","-b:v","8M","-g","1","-pix_fmt","yuv420p"]}
+  result={"payload_bytes_per_frame":PAYLOAD,"nominal_bytes_per_second":PAYLOAD*24,"quote_overlay":"large centered foreground panel","downscale_test":"720p 1280x720 encode, then decoder-style upscale to 1920x1080 before tile correlation","profiles":{}}
   for name,opts in profiles.items():
    dst=td/(name+".mkv"); ff(["ffmpeg","-y","-v","error","-i",str(master),*opts,str(dst)])
    raw=subprocess.check_output(["ffmpeg","-v","error","-i",str(dst),"-vsync","0","-vf",f"scale={W}:{H}:flags=bicubic","-f","rawvideo","-pix_fmt","rgb24","-"])
