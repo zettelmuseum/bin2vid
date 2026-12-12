@@ -12,13 +12,13 @@ namespace bin2vid {
 constexpr int kPacketCells = 160 * 90;
 constexpr int kPacketHeaderBytes = 113;
 constexpr int kPacketHeaderSymbols = kPacketHeaderBytes * 2;
-constexpr int kPacketHeaderCopies = 3;
+constexpr int kPacketHeaderCopies = 5;
 constexpr int kPacketPilotCells = 64;
 constexpr int kPacketDataStart = kPacketPilotCells + kPacketHeaderSymbols * kPacketHeaderCopies;
 constexpr int kPacketDataBytesPerWord = 223;
 constexpr int kPacketParityBytes = 32;
 constexpr int kPacketCodewordBytes = 255;
-constexpr int kPacketWordsPerFrame = 26;
+constexpr int kPacketWordsPerFrame = 25;
 constexpr int kPacketCodewordSymbols = kPacketCodewordBytes * 2;
 constexpr int kPacketPayloadBytes = kPacketDataBytesPerWord * kPacketWordsPerFrame;
 constexpr int kPacketMaxQuoteBytes = 72;
@@ -125,7 +125,7 @@ inline PacketHeader decode_packet_header(const std::array<int32_t,kPacketCells>&
             int ones=0;
             for (int copy=0;copy<kPacketHeaderCopies;++copy)
                 ones+=(static_cast<uint32_t>(symbols[kPacketPilotCells+copy*kPacketHeaderSymbols+n])>>bit)&1u;
-            if (ones>=2) nibble|=1<<bit;
+            if (ones>=kPacketHeaderCopies/2+1) nibble|=1<<bit;
         }
         if (n&1) h[n/2]|=static_cast<uint8_t>(nibble);
         else h[n/2]=static_cast<uint8_t>(nibble<<4);
