@@ -200,8 +200,11 @@ Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSample(
                 std::memcpy(&actual, observed + offset + col * 4, sizeof(actual));
                 const int reference_index = (origin_y + row) * kWidth + origin_x + col;
                 const uint32_t expected = static_cast<uint32_t>(reference[reference_index]);
-                const int actual_y = (77 * ((actual >> 16) & 255)
-                        + 150 * ((actual >> 8) & 255) + 29 * (actual & 255)) >> 8;
+                // AndroidBitmap RGBA_8888 bytes are R,G,B,A in memory on little-endian ARM.
+                // Bitmap.getPixels() references are Java ARGB ints, so channel order differs.
+                const int actual_y = (77 * (actual & 255)
+                        + 150 * ((actual >> 8) & 255)
+                        + 29 * ((actual >> 16) & 255)) >> 8;
                 const int expected_y = (77 * ((expected >> 16) & 255)
                         + 150 * ((expected >> 8) & 255) + 29 * (expected & 255)) >> 8;
                 const float delta = static_cast<float>(actual_y - expected_y);
