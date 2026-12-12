@@ -27,6 +27,13 @@ jobs:
           g++ -std=c++17 -O3 -Wall -Wextra -Werror tools/native-carrier-test.cpp -o /tmp/bin2vid-native-carrier-test
           /tmp/bin2vid-native-carrier-test
 
+      - name: Test native Reed-Solomon error correction on Linux
+        run: |
+          set -eux
+          g++ -std=c++17 -O3 -Wall -Wextra -Werror tools/native-rs-test.cpp -o /tmp/bin2vid-native-rs-test
+          /tmp/bin2vid-native-rs-test
+
+
       - name: Test native carrier through FFmpeg 720p H.264 roundtrip
         run: |
           set -eux
