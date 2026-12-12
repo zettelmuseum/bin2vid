@@ -65,7 +65,21 @@ int main() {
         std::fprintf(stderr, "FAIL: native artwork YUV plane dimensions\n");
         return 1;
     }
-    std::printf("PASS: native artwork render deterministic and unique; %zu pixels, quote and seed alter image\n",
-            first.size());
+    std::vector<uint8_t> embedded = y;
+    std::vector<int32_t> symbols(bin2vid::kCells);
+    for (int i = 0; i < bin2vid::kCells; ++i)
+        symbols[static_cast<size_t>(i)] = (i * 13 + (i >> 4) + 7) & 15;
+    bin2vid::write_luma(embedded.data(), bin2vid::kWidth, 1,
+            y.data(), symbols.data());
+    const auto decoded = bin2vid::sample_luma(embedded.data(), bin2vid::kWidth,
+            y.data(), bin2vid::kWidth, bin2vid::kCells);
+    for (int i = 0; i < bin2vid::kCells; ++i) {
+        if (decoded[static_cast<size_t>(i)] != symbols[static_cast<size_t>(i)]) {
+            std::fprintf(stderr, "FAIL: artwork-backed carrier mismatch at cell %d\\n", i);
+            return 1;
+        }
+    }
+    std::printf("PASS: native artwork deterministic and unique; YUV planes and all %d artwork-backed carrier cells round-trip\n",
+            bin2vid::kCells);
     return 0;
 }
