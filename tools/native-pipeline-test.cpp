@@ -40,7 +40,9 @@ int main(int argc, char** argv) {
     FILE* binary = std::fopen(argv[3], encode ? "wb" : "rb");
     if (!raw || !binary) { std::perror("fopen"); return 2; }
 
-    std::vector<uint8_t> reference(kWidth * kHeight), frame(kWidth * kHeight);
+    constexpr int y_size = kWidth * kHeight;
+    constexpr int chroma_size = (kWidth / 2) * (kHeight / 2);
+    std::vector<uint8_t> reference(y_size), frame(y_size + 2 * chroma_size);
     make_reference(reference);
     std::vector<uint8_t> source(kPacketPayloadBytes * kFrames);
     uint32_t state = 0x6d2b79f5u;
@@ -68,7 +70,8 @@ int main(int argc, char** argv) {
             const size_t offset = static_cast<size_t>(sequence) * kPacketPayloadBytes;
             const auto symbols = encode_packet_frame(header, source,
                     offset, kPacketPayloadBytes);
-            frame = reference;
+            std::copy(reference.begin(), reference.end(), frame.begin());
+            std::fill(frame.begin() + y_size, frame.end(), 128);
             write_luma(frame.data(), kWidth, 1, reference.data(), symbols.data());
             if (!write_all(raw, frame.data(), frame.size())) return 2;
         } else {
