@@ -318,10 +318,11 @@ Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSampleGray(
     std::vector<uint8_t> reference_luma(pixel_count);
     for (int i = 0; i < pixel_count; ++i) {
         const uint32_t argb = static_cast<uint32_t>(reference[i]);
+        const int numerator = 66 * ((argb >> 16) & 255)
+                + 129 * ((argb >> 8) & 255) + 25 * (argb & 255) + 128;
+        const int limited_y = (numerator >> 8) + 16;
         reference_luma[i] = static_cast<uint8_t>(
-                (77 * ((argb >> 16) & 255)
-                + 150 * ((argb >> 8) & 255)
-                + 29 * (argb & 255)) >> 8);
+                std::max(0, std::min(255, limited_y)));
     }
     const auto decoded = sample_luma(
             reinterpret_cast<const uint8_t*>(gray), kWidth,
