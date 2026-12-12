@@ -24,6 +24,11 @@ int main() {
             "Jeder Augenblick ist ein Anfang.", 0x12345679u, font);
     const auto other_quote = bin2vid::render_artwork(
             "Auch aus kleinen Schritten entsteht ein Weg.", 0x12345678u, font);
+    std::printf("art hashes: first=%llu same=%llu seed=%llu quote=%llu\\n",
+            static_cast<unsigned long long>(hash_pixels(first)),
+            static_cast<unsigned long long>(hash_pixels(same)),
+            static_cast<unsigned long long>(hash_pixels(other_seed)),
+            static_cast<unsigned long long>(hash_pixels(other_quote)));
     if (first.size() != static_cast<size_t>(bin2vid::kArtWidth) * bin2vid::kArtHeight
             || hash_pixels(first) != hash_pixels(same)
             || hash_pixels(first) == hash_pixels(other_seed)
