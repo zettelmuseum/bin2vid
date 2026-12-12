@@ -35,7 +35,7 @@ public final class VideoPipeline {
     }
 
     private static final String MIME = "video/avc";
-    private static final int BIT_RATE = 6_000_000;
+    private static final int BIT_RATE = 16_000_000;
     private static final int MAX_INPUT_BYTES = 64 * 1024 * 1024;
     private static final int MAX_PACKED_BYTES = MAX_INPUT_BYTES + 1024 * 1024;
     private static final int TIMEOUT_US = 10_000;
