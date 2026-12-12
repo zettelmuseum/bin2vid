@@ -23,6 +23,9 @@ jobs:
       - name: Test native seeded artwork and quote renderer on Linux
         run: |
           set -eux
+          sudo apt-get update
+          sudo apt-get install -y fonts-dejavu-core
+          test -f /usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-function tools/native-artwork-test.cpp -o /tmp/bin2vid-native-artwork-test
           /tmp/bin2vid-native-artwork-test
 
