@@ -119,6 +119,16 @@ public final class ArtFrameCodec {
         NativeFrameWriter.write(image, base.y, base.remainder, base.u, base.v, symbols);
     }
 
+    /** Writes one complete planar YUV420 frame for the native FFmpeg pipeline. */
+    public static void writeToRaw(int[] symbols, YuvBase base, byte[] yuv)
+            throws IOException {
+        int expected = WIDTH * HEIGHT * 3 / 2;
+        if (yuv == null || yuv.length != expected) {
+            throw new IOException("Wrong raw YUV frame size");
+        }
+        NativeFrameWriter.writeRaw(yuv, base.y, base.u, base.v, symbols);
+    }
+
     /** Samples only the header region against its invariant background; used to learn quote and seed. */
     public static int[] sampleBootstrap(Bitmap source) {
         return sampleWithReference(source, bootstrapPixels(), FramePacketCodec.BOOTSTRAP_CELLS);
@@ -152,6 +162,18 @@ public final class ArtFrameCodec {
         } finally {
             if (recycleNormalized) normalized.recycle();
         }
+    }
+
+    /** Samples an RGB24 frame decoded by FFmpeg without creating an Android Bitmap. */
+    public static int[] sampleBootstrapRgb(byte[] rgb) {
+        return NativeFrameReader.sampleRgb(rgb, bootstrapPixels(),
+                FramePacketCodec.BOOTSTRAP_CELLS);
+    }
+
+    /** Samples a full RGB24 frame against the exact quote/artwork reference. */
+    public static int[] sampleRgb(byte[] rgb, String quote, int visualSeed) {
+        return NativeFrameReader.sampleRgb(rgb, seededReferencePixels(quote, visualSeed),
+                FramePacketCodec.CELL_COUNT);
     }
 
     private static int[] bootstrapPixels() {
