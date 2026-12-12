@@ -1,9 +1,5 @@
 package de.zettelmuseum.bin2vid;
 
-import com.google.zxing.common.reedsolomon.GenericGF;
-import com.google.zxing.common.reedsolomon.ReedSolomonDecoder;
-import com.google.zxing.common.reedsolomon.ReedSolomonEncoder;
-import com.google.zxing.common.reedsolomon.ReedSolomonException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -46,7 +42,6 @@ public final class FramePacketCodec {
     public static final int BOOTSTRAP_CELLS = DATA_START;
 
     private static final byte[] MAGIC = new byte[] { 'B', '2', 'V', '2' };
-    private static final GenericGF FIELD = GenericGF.QR_CODE_FIELD_256;
 
     static {
         if (DATA_START + WORDS_PER_FRAME * CODEWORD_SYMBOLS > CELL_COUNT) {
@@ -123,24 +118,13 @@ public final class FramePacketCodec {
                     PILOT_CELLS + copy * HEADER_SYMBOLS, HEADER_SYMBOLS);
         }
 
-        ReedSolomonEncoder encoder = new ReedSolomonEncoder(FIELD);
-        int[][] encodedWords = new int[WORDS_PER_FRAME][CODEWORD_BYTES];
-        for (int word = 0; word < WORDS_PER_FRAME; word++) {
-            int[] codeword = new int[CODEWORD_BYTES];
-            int start = word * DATA_BYTES_PER_WORD;
-            for (int i = 0; i < DATA_BYTES_PER_WORD; i++) {
-                int source = start + i;
-                codeword[i] = source < chunk.length ? chunk[source] & 0xFF : 0;
-            }
-            encoder.encode(codeword, PARITY_BYTES);
-            encodedWords[word] = codeword;
-        }
+        byte[] encodedWords = NativeFramePacketCodec.encodeWords(chunk, WORDS_PER_FRAME);
         for (int nibble = 0; nibble < CODEWORD_SYMBOLS; nibble++) {
             int byteIndex = nibble / 2;
             boolean highNibble = (nibble & 1) == 0;
             int destination = DATA_START + nibble * WORDS_PER_FRAME;
             for (int word = 0; word < WORDS_PER_FRAME; word++) {
-                int value = encodedWords[word][byteIndex];
+                int value = encodedWords[word * CODEWORD_BYTES + byteIndex] & 0xFF;
                 symbols[destination + word] = highNibble
                         ? ((value >>> 4) & 0x0F) : (value & 0x0F);
             }
@@ -226,27 +210,10 @@ public final class FramePacketCodec {
                 version, visualSeed, quote, dataStart, words);
     }
 
-    public static DecodedFrame decodeFrame(int[] symbols) throws ReedSolomonException {
+    public static DecodedFrame decodeFrame(int[] symbols) {
         DecodedHeader header = decodeHeader(symbols);
-        int[][] receivedWords = new int[header.wordsPerFrame][CODEWORD_BYTES];
-        for (int nibble = 0; nibble < CODEWORD_SYMBOLS; nibble++) {
-            for (int word = 0; word < header.wordsPerFrame; word++) {
-                int value = symbols[header.dataStart
-                        + nibble * header.wordsPerFrame + word] & 0x0F;
-                int byteIndex = nibble / 2;
-                if ((nibble & 1) == 0) receivedWords[word][byteIndex] = value << 4;
-                else receivedWords[word][byteIndex] |= value;
-            }
-        }
-        ReedSolomonDecoder decoder = new ReedSolomonDecoder(FIELD);
-        byte[] chunk = new byte[header.payloadCapacity];
-        for (int word = 0; word < header.wordsPerFrame; word++) {
-            decoder.decode(receivedWords[word], PARITY_BYTES);
-            for (int i = 0; i < DATA_BYTES_PER_WORD; i++) {
-                chunk[word * DATA_BYTES_PER_WORD + i] = (byte) receivedWords[word][i];
-            }
-        }
-        byte[] payload = Arrays.copyOf(chunk, header.payloadLength);
+        byte[] payload = NativeFramePacketCodec.decodeWords(symbols,
+                header.wordsPerFrame, header.dataStart, header.payloadLength);
         if (crc32(payload) != header.chunkCrc) {
             throw new IllegalArgumentException("Frame payload checksum failed");
         }
