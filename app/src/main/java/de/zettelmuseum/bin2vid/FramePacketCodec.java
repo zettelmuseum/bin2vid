@@ -152,14 +152,23 @@ public final class FramePacketCodec {
         if (symbols == null || symbols.length != CELL_COUNT) {
             throw new IllegalArgumentException("Wrong frame symbol count");
         }
-        byte[] prefix = readFirstCopy(symbols, 5);
-        int version = prefix[4] & 0xFF;
-        int headerBytes = version == 4 ? HEADER_BYTES : LEGACY_HEADER_BYTES;
-        int headerSymbols = headerBytes * 2;
-        if (version != 2 && version != 3 && version != 4) {
-            throw new IllegalArgumentException("Unsupported Bin2Vid frame version");
+
+        byte[] current = decodeHeaderBytes(symbols, HEADER_BYTES);
+        if ((current[4] & 0xFF) == 4 && getInt(current, 30) == headerCrc(current)) {
+            return parseHeader(current, 4);
         }
 
+        byte[] legacy = decodeHeaderBytes(symbols, LEGACY_HEADER_BYTES);
+        int legacyVersion = legacy[4] & 0xFF;
+        if ((legacyVersion == 2 || legacyVersion == 3)
+                && getInt(legacy, 30) == crc32(legacy, 0, 30)) {
+            return parseHeader(legacy, legacyVersion);
+        }
+        throw new IllegalArgumentException("Frame header checksum failed");
+    }
+
+    private static byte[] decodeHeaderBytes(int[] symbols, int headerBytes) {
+        int headerSymbols = headerBytes * 2;
         byte[] header = new byte[headerBytes];
         for (int nibble = 0; nibble < headerBytes * 2; nibble++) {
             int majority = 0;
@@ -175,16 +184,15 @@ public final class FramePacketCodec {
             if ((nibble & 1) == 0) header[byteIndex] = (byte) (majority << 4);
             else header[byteIndex] |= (byte) majority;
         }
+        return header;
+    }
+
+    private static DecodedHeader parseHeader(byte[] header, int version) {
         for (int i = 0; i < MAGIC.length; i++) {
             if (header[i] != MAGIC[i]) {
                 throw new IllegalArgumentException("Bin2Vid marker not found");
             }
         }
-        int expectedCrc = version == 4 ? headerCrc(header) : crc32(header, 0, 30);
-        if (getInt(header, 30) != expectedCrc) {
-            throw new IllegalArgumentException("Frame header checksum failed");
-        }
-
         int words = version == 4 ? WORDS_PER_FRAME
                 : version == 3 ? V3_WORDS_PER_FRAME : V2_WORDS_PER_FRAME;
         int dataStart = version == 4 ? DATA_START : LEGACY_DATA_START;
