@@ -138,7 +138,7 @@ def main():
                     results["profiles"][name] = {"skipped": "encoder unavailable or FFmpeg failed"}
                     continue
                 raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(dest),
-                    "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"])
+                    "-frames:v", "1", "-vf", "scale=1920:1080:flags=bicubic", "-f", "rawvideo", "-pix_fmt", "gray", "-"])
                 received = np.frombuffer(raw, dtype=np.uint8).reshape(H, W)
                 if "720p" in name:
                     # Mimic decoder normalization to the master canvas.
