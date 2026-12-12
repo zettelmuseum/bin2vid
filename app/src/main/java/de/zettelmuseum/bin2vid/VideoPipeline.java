@@ -139,6 +139,9 @@ public final class VideoPipeline {
                     startMuxerIfNeeded(encoder, muxer, muxerState);
                 } else if (result >= 0) {
                     ByteBuffer encoded = encoder.getOutputBuffer(result);
+                    if ((bufferInfo.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                        bufferInfo.size = 0;
+                    }
                     if (encoded != null && bufferInfo.size > 0) {
                         if (!muxerState.started) {
                             throw new IOException("Der Encoder lieferte Daten vor dem MP4-Format.");
@@ -372,6 +375,9 @@ public final class VideoPipeline {
                 startMuxerIfNeeded(encoder, muxer, state);
             } else if (result >= 0) {
                 ByteBuffer encoded = encoder.getOutputBuffer(result);
+                if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                    info.size = 0;
+                }
                 if (encoded != null && info.size > 0) {
                     if (!state.started) {
                         throw new IOException("Der Encoder lieferte Daten vor dem MP4-Format.");
@@ -404,6 +410,10 @@ public final class VideoPipeline {
         if (planes.length < 3) {
             throw new IOException("Der Encoder liefert keine drei YUV-Ebenen.");
         }
+        int sourceWidth = bitmap.getWidth();
+        int sourceHeight = bitmap.getHeight();
+        int[] sourcePixels = new int[sourceWidth * sourceHeight];
+        bitmap.getPixels(sourcePixels, 0, sourceWidth, 0, 0, sourceWidth, sourceHeight);
 
         for (int y = 0; y < height; y++) {
             int sourceY = Math.min(bitmap.getHeight() - 1,
@@ -411,7 +421,7 @@ public final class VideoPipeline {
             for (int x = 0; x < width; x++) {
                 int sourceX = Math.min(bitmap.getWidth() - 1,
                         x * bitmap.getWidth() / width);
-                int pixel = bitmap.getPixel(sourceX, sourceY);
+                int pixel = sourcePixels[sourceY * sourceWidth + sourceX];
                 int red = (pixel >> 16) & 0xFF;
                 int green = (pixel >> 8) & 0xFF;
                 int blue = pixel & 0xFF;
@@ -430,7 +440,7 @@ public final class VideoPipeline {
                                 (x + dx) * bitmap.getWidth() / width);
                         int sy = Math.min(bitmap.getHeight() - 1,
                                 (y + dy) * bitmap.getHeight() / height);
-                        int pixel = bitmap.getPixel(sx, sy);
+                        int pixel = sourcePixels[sy * sourceWidth + sx];
                         int red = (pixel >> 16) & 0xFF;
                         int green = (pixel >> 8) & 0xFF;
                         int blue = pixel & 0xFF;
