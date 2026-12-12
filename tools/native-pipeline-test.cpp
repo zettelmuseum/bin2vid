@@ -42,7 +42,7 @@ int main(int argc, char** argv) {
 
     constexpr int y_size = kWidth * kHeight;
     constexpr int chroma_size = (kWidth / 2) * (kHeight / 2);
-    std::vector<uint8_t> reference(y_size), frame(y_size + 2 * chroma_size);
+    std::vector<uint8_t> reference(y_size), frame(y_size + 2 * chroma_size), decoded_y(y_size);
     make_reference(reference);
     std::vector<uint8_t> source(kPacketPayloadBytes * kFrames);
     uint32_t state = 0x6d2b79f5u;
@@ -75,11 +75,11 @@ int main(int argc, char** argv) {
             write_luma(frame.data(), kWidth, 1, reference.data(), symbols.data());
             if (!write_all(raw, frame.data(), frame.size())) return 2;
         } else {
-            if (!read_all(raw, frame.data(), frame.size())) {
+            if (!read_all(raw, decoded_y.data(), decoded_y.size())) {
                 std::fprintf(stderr, "decoded video is missing frame %d\n", sequence);
                 return 2;
             }
-            const auto symbols = sample_luma(frame.data(), kWidth,
+            const auto symbols = sample_luma(decoded_y.data(), kWidth,
                     reference.data(), kWidth, kCells);
             try {
                 const auto packet = decode_packet_frame(symbols);
