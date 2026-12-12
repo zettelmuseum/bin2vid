@@ -79,12 +79,17 @@ public final class ArtFrameCodec {
             throw new IllegalArgumentException("Video frame is too small");
         }
 
+        int imageWidth = bitmap.getWidth();
+        int imageHeight = bitmap.getHeight();
+        int[] pixelBuffer = new int[imageWidth * imageHeight];
+        bitmap.getPixels(pixelBuffer, 0, imageWidth, 0, 0, imageWidth, imageHeight);
+
         float[][] palette = new float[16][3];
         int[] counts = new int[16];
         for (int i = 0; i < FramePacketCodec.SYNC_CELLS; i++) {
             int expected = i & 0x0F;
-            float[] mean = sampleCell(bitmap, i % FramePacketCodec.GRID_WIDTH,
-                    i / FramePacketCodec.GRID_WIDTH);
+            float[] mean = sampleCell(pixelBuffer, imageWidth, imageHeight,
+                    i % FramePacketCodec.GRID_WIDTH, i / FramePacketCodec.GRID_WIDTH);
             for (int c = 0; c < 3; c++) {
                 palette[expected][c] += mean[c];
             }
@@ -102,8 +107,8 @@ public final class ArtFrameCodec {
                 result[i] = i & 0x0F;
                 continue;
             }
-            float[] observed = sampleCell(bitmap, i % FramePacketCodec.GRID_WIDTH,
-                    i / FramePacketCodec.GRID_WIDTH);
+            float[] observed = sampleCell(pixelBuffer, imageWidth, imageHeight,
+                    i % FramePacketCodec.GRID_WIDTH, i / FramePacketCodec.GRID_WIDTH);
             int nearest = 0;
             double best = Double.MAX_VALUE;
             for (int colour = 0; colour < 16; colour++) {
@@ -121,18 +126,19 @@ public final class ArtFrameCodec {
         return result;
     }
 
-    private static float[] sampleCell(Bitmap bitmap, int column, int row) {
+    private static float[] sampleCell(int[] pixels, int imageWidth, int imageHeight,
+                                       int column, int row) {
         float[] mean = new float[3];
         float[] positions = { 0.30f, 0.50f, 0.70f };
         for (float py : positions) {
             for (float px : positions) {
-                int x = Math.min(bitmap.getWidth() - 1,
-                        Math.max(0, (int) ((column + px) * bitmap.getWidth()
+                int x = Math.min(imageWidth - 1,
+                        Math.max(0, (int) ((column + px) * imageWidth
                                 / FramePacketCodec.GRID_WIDTH)));
-                int y = Math.min(bitmap.getHeight() - 1,
-                        Math.max(0, (int) ((row + py) * bitmap.getHeight()
+                int y = Math.min(imageHeight - 1,
+                        Math.max(0, (int) ((row + py) * imageHeight
                                 / FramePacketCodec.GRID_HEIGHT)));
-                int colour = bitmap.getPixel(x, y);
+                int colour = pixels[y * imageWidth + x];
                 mean[0] += Color.red(colour);
                 mean[1] += Color.green(colour);
                 mean[2] += Color.blue(colour);
