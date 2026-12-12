@@ -39,6 +39,7 @@ def make_symbols(seed: int) -> np.ndarray:
 
 def encode(base: np.ndarray, symbols: np.ndarray) -> np.ndarray:
     out = base.copy()
+    window = np.outer(np.hanning(TILE), np.hanning(TILE)).astype(np.float32)
     cx = np.cos(2 * np.pi * (np.arange(TILE) + .5) / TILE)
     sx = np.sin(2 * np.pi * (np.arange(TILE) + .5) / TILE)
     for cy in range(GH):
