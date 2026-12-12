@@ -16,7 +16,7 @@ The app works offline and uses Android's Storage Access Framework for input and 
 
 ## Recompression limits
 
-The design uses luminance rather than chroma to reduce damage from 4:2:0 video encoding. Phase spread over 16 × 16 pixel patches, repeated frames, interleaving and Reed–Solomon parity provide resilience against ordinary H.264 re-encoding and some isolated frame loss.
+The design uses luminance rather than chroma to reduce damage from 4:2:0 video encoding. Phase spread over 15 × 15 pixel patches, repeated frames, interleaving and Reed–Solomon parity provide resilience against ordinary H.264 re-encoding and some isolated frame loss.
 
 This is not a guarantee against arbitrary editing. Resizing, cropping, rotation, aspect-ratio changes, strong filtering, aggressive denoising, frame interpolation or very low output bitrates can exceed the correction budget. Always run a decode test on the recompressed MP4 before relying on it. If the file CRC does not match, the app refuses to write a partial or silently corrupted output.
 
