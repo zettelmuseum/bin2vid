@@ -69,3 +69,14 @@ Do not call the format v5-ready and do not publish a claimed robust bitrate unti
 - 100,000 recovered bytes/s is demonstrated on the agreed robustness profiles;
 - the visual output is inspected across many independent seeds and quotes;
 - Android native build, APK install, and on-device performance are verified.
+
+
+## First carrier prototype: 8-PSK × 8-PSK
+
+The exploratory script `tools/v5_carrier_probe.py` now tests two orthogonal one-cycle luma carriers per 15x15 cell. Each carrier has eight phase states, giving six raw bits per cell (9,216 cells = 6,912 raw bytes/frame, or 165,888 raw bytes/s at 24 fps).
+
+A practical frame budget can reserve roughly 376 cells for distributed synchronization and metadata, then use 26 RS(255,223) codewords. Four 6-bit cells pack exactly into three bytes, so each codeword occupies 340 cells. The resulting theoretical application payload is 26 × 223 = 5,798 bytes/frame, or 139,152 bytes/s at 24 fps, before any additional whole-file framing overhead. This is a capacity estimate, not a measured result.
+
+The carrier probe deliberately starts without FEC so it can report raw 6-bit symbol error rates after image/video transforms. It tests H.264 at 1080p, H.264 at 720p, frame-rate conversion, a JPEG round trip, and VP9 when available. It is not yet a full v5 codec: the quote/artwork generator, pilot design, RS interleaver, packet header, native decoder and app integration remain to be implemented.
+
+**Critical acceptance condition:** an 8-phase decision has only 45 degrees between adjacent states. If real platform transcodes cause too many phase errors, this candidate must be rejected or its modulation redesigned. Do not infer robust payload throughput from the theoretical 139 KB/s budget alone.
