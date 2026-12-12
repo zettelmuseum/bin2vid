@@ -122,7 +122,7 @@ def main():
                         "-t", "1", "-r", "24", "-c:v", "libx264", "-pix_fmt", "yuv420p",
                         str(source)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for name, opts in profiles.items():
-            dest = Path(td) / (name + ".mp4")
+            dest = Path(td) / (name + (".jpg" if name == "jpeg_q70" else ".mp4"))
             cmd = ["ffmpeg", "-y", "-i", str(source), "-an"]
             if name == "jpeg_q70":
                 # Decode a frame to JPEG to model a severe still-image round trip.
