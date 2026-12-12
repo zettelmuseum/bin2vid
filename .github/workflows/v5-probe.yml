@@ -1,19 +1,6 @@
 name: Bin2Vid v5 scale-aware tile carrier probe
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "tools/v5_tile12_probe.py"
-      - "tools/v5_tile12_fec_probe.py"
-      - "tools/v5_tile12_multiframe_probe.py"
-      - "tools/v5_tile12_multiframe_v2.py"
-      - "tools/v5_tile12_multiframe_v3.py"
-      - "tools/v5_tile12_multiframe_v4.py"
-      - "tools/v5_temporal_pair_probe.py"
-      - "tools/v5_aesthetic_carrier_probe.py"
-      - "tools/v5_artwork_gallery.py"
-      - ".github/workflows/v5-probe.yml"
   push:
     branches: [v5-prototype]
     paths:
@@ -28,6 +15,10 @@ on:
       - "tools/v5_artwork_gallery.py"
       - ".github/workflows/v5-probe.yml"
   workflow_dispatch:
+
+concurrency:
+  group: bin2vid-v5-probe-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
