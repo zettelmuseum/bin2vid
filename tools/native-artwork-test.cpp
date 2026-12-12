@@ -22,7 +22,7 @@ int main() {
     std::printf("font loaded=%d bytes=%zu\\n", font_ok ? 1 : 0, font_bytes.size());
     const float font_scale = stbtt_ScaleForPixelHeight(&font_info, 100.0f);
     int gx0 = 0, gy0 = 0, gx1 = 0, gy1 = 0;
-    stbtt_GetCodepointBitmapBox(&font_info, font_scale, font_scale, 'A',
+    stbtt_GetCodepointBitmapBox(&font_info, 'A', font_scale, font_scale,
             &gx0, &gy0, &gx1, &gy1);
     const int gw = gx1 - gx0, gh = gy1 - gy0;
     std::vector<unsigned char> glyph(static_cast<size_t>(gw) * gh);
