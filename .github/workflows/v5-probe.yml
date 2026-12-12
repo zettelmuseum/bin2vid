@@ -55,6 +55,7 @@ jobs:
       - name: Generate artwork and quote gallery
         run: python3 tools/v5_artwork_gallery.py --out v5-art-gallery
       - name: Upload measurements
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: bin2vid-v5-tile12-probe
@@ -68,5 +69,5 @@ jobs:
             v5-temporal-pairs/
             v5-aesthetic-carrier/
             v5-art-gallery/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 3
