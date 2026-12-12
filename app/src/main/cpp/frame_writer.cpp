@@ -6,6 +6,7 @@
 
 namespace {
 constexpr int kWidth = 1920;
+constexpr int kHeight = 1080;
 constexpr int kGridWidth = 128;
 constexpr int kGridHeight = 72;
 constexpr int kTile = 15;
