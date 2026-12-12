@@ -47,7 +47,8 @@ int main(int argc, char** argv) {
     make_artwork(reference, base_y, base_u, base_v);
     const size_t y_size = static_cast<size_t>(kWidth) * kHeight;
     const size_t chroma_size = y_size / 4;
-    std::vector<uint8_t> frame(y_size + 2 * chroma_size);
+    // Encoding consumes YUV420; decoding receives only one grayscale luma plane.
+    std::vector<uint8_t> frame(encode ? y_size + 2 * chroma_size : y_size);
     uint32_t state = 0x6d2b79f5u;
     int errors = 0;
     for (int f = 0; f < kFrames; ++f) {
