@@ -64,9 +64,13 @@ def embed(rgb, bits, B):
  out=np.clip(rgb+delta[:,:,None],0,255).astype(np.uint8)
  return out
 
-def decode(img,B):
+def decode(img,reference,B):
+ # Match the Android reader: correlate the decoded frame against its exact
+ # seeded artwork/quote reference, not against absolute image brightness.
  gray=np.asarray(Image.fromarray(img).convert("L").resize((W,H),Image.Resampling.BICUBIC)).astype(np.float32)
- a=gray.reshape(H//T,T,W//T,T).transpose(0,2,1,3)
+ ref=np.asarray(Image.fromarray(reference).convert("L"),dtype=np.float32)
+ residual=gray-ref
+ a=residual.reshape(H//T,T,W//T,T).transpose(0,2,1,3)
  recovered=(np.stack([np.einsum("ij,xyij->xy",p,a,optimize=True) for p in B],-1)>0).astype(np.uint8).reshape(-1)
  start=DATA_START*4
  return recovered[start:start+USED]
