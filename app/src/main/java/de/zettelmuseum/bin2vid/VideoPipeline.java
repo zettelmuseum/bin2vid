@@ -22,6 +22,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
+import java.security.SecureRandom;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
@@ -60,8 +61,11 @@ public final class VideoPipeline {
 
         int fileCrc = crc32(original);
         Packed packed = compressIfUseful(original);
-        notify(listener, 4, "Zitat-Hintergrund wird vorbereitet …");
-        ArtFrameCodec.YuvBase baseYuv = ArtFrameCodec.prepareBaseYuv(quote);
+        String normalizedQuote = FramePacketCodec.normalizeQuote(quote);
+        int visualSeed = new SecureRandom().nextInt();
+        notify(listener, 4, "Einzigartige Zitatgrafik wird vorbereitet …");
+        ArtFrameCodec.YuvBase baseYuv =
+                ArtFrameCodec.prepareBaseYuv(normalizedQuote, visualSeed);
         int totalFrames = Math.max(1,
                 (packed.bytes.length + FramePacketCodec.PAYLOAD_BYTES_PER_FRAME - 1)
                         / FramePacketCodec.PAYLOAD_BYTES_PER_FRAME);
@@ -98,7 +102,8 @@ public final class VideoPipeline {
                         Math.max(0, packed.bytes.length - offset));
                 int[] symbols = FramePacketCodec.encodeFrame(
                         sequence, totalFrames, original.length, packed.bytes.length,
-                        packed.compressed, fileCrc, packed.bytes, offset, length);
+                        packed.compressed, fileCrc, packed.bytes, offset, length,
+                        visualSeed, normalizedQuote);
                 int inputIndex = awaitInputBuffer(encoder, muxer, bufferInfo, muxerState);
                 Image image = encoder.getInputImage(inputIndex);
                 if (image == null) {
@@ -273,7 +278,12 @@ public final class VideoPipeline {
                             Bitmap bitmap = null;
                             try {
                                 bitmap = imageToBitmap(image);
-                                int[] symbols = ArtFrameCodec.sample(bitmap);
+                                int[] bootstrap = ArtFrameCodec.sampleBootstrap(bitmap);
+                                FramePacketCodec.DecodedHeader header =
+                                        FramePacketCodec.decodeHeader(bootstrap);
+                                int[] symbols = header.formatVersion == 4
+                                        ? ArtFrameCodec.sample(bitmap, header.quote, header.visualSeed)
+                                        : ArtFrameCodec.sample(bitmap);
                                 FramePacketCodec.DecodedFrame frame =
                                         FramePacketCodec.decodeFrame(symbols);
                                 if (store == null) {
@@ -566,6 +576,8 @@ public final class VideoPipeline {
         final int packedLength;
         final boolean compressed;
         final int fileCrc;
+        final int visualSeed;
+        final String quote;
         final int payloadCapacity;
         final int formatVersion;
         final boolean[] received;
@@ -580,6 +592,8 @@ public final class VideoPipeline {
             this.packedLength = frame.packedLength;
             this.compressed = frame.compressed;
             this.fileCrc = frame.fileCrc;
+            this.visualSeed = frame.visualSeed;
+            this.quote = frame.quote;
             this.payloadCapacity = frame.payloadCapacity;
             this.formatVersion = frame.formatVersion;
 
@@ -605,6 +619,8 @@ public final class VideoPipeline {
                     || frame.packedLength != packedLength
                     || frame.compressed != compressed
                     || frame.fileCrc != fileCrc
+                    || frame.visualSeed != visualSeed
+                    || !frame.quote.equals(quote)
                     || frame.payloadCapacity != payloadCapacity
                     || frame.formatVersion != formatVersion) {
                 throw new IOException("Die Videoframes gehören nicht zur selben Bin2Vid-Datei.");
