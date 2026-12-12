@@ -296,6 +296,46 @@ Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWriteRaw(
 }
 
 extern "C" JNIEXPORT jintArray JNICALL
+Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSampleGray(
+        JNIEnv* env, jclass, jbyteArray gray_array,
+        jintArray reference_array, jint cell_limit) {
+    constexpr int pixel_count = kWidth * kHeight;
+    if (gray_array == nullptr || reference_array == nullptr
+            || env->GetArrayLength(gray_array) != pixel_count
+            || env->GetArrayLength(reference_array) != pixel_count
+            || cell_limit < 1 || cell_limit > kCells) {
+        throw_io(env, "Ungültige Graustufen-Dimensionen für den nativen Frame-Decoder.");
+        return nullptr;
+    }
+    jbyte* gray = env->GetByteArrayElements(gray_array, nullptr);
+    jint* reference = env->GetIntArrayElements(reference_array, nullptr);
+    if (gray == nullptr || reference == nullptr) {
+        if (reference) env->ReleaseIntArrayElements(reference_array, reference, JNI_ABORT);
+        if (gray) env->ReleaseByteArrayElements(gray_array, gray, JNI_ABORT);
+        throw_io(env, "Nicht genügend Speicher für den nativen Graustufen-Decoder.");
+        return nullptr;
+    }
+    std::vector<uint8_t> reference_luma(pixel_count);
+    for (int i = 0; i < pixel_count; ++i) {
+        const uint32_t argb = static_cast<uint32_t>(reference[i]);
+        reference_luma[i] = static_cast<uint8_t>(
+                (77 * ((argb >> 16) & 255)
+                + 150 * ((argb >> 8) & 255)
+                + 29 * (argb & 255)) >> 8);
+    }
+    const auto decoded = sample_luma(
+            reinterpret_cast<const uint8_t*>(gray), kWidth,
+            reference_luma.data(), kWidth, cell_limit);
+    env->ReleaseIntArrayElements(reference_array, reference, JNI_ABORT);
+    env->ReleaseByteArrayElements(gray_array, gray, JNI_ABORT);
+    jintArray result = env->NewIntArray(kCells);
+    if (result == nullptr) return nullptr;
+    env->SetIntArrayRegion(result, 0, kCells,
+            reinterpret_cast<const jint*>(decoded.data()));
+    return result;
+}
+
+extern "C" JNIEXPORT jintArray JNICALL
 Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSampleRgb(
         JNIEnv* env, jclass, jbyteArray rgb_array,
         jintArray reference_array, jint cell_limit) {
