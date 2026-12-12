@@ -37,7 +37,7 @@ def artwork(seed):
   x0=int(rng.integers(-300,1500)); y0=int(rng.integers(0,H))
   x1=int(rng.integers(400,2200)); y1=int(rng.integers(0,H))
   col=tuple(int(v) for v in rng.integers(100,256,3))+(int(rng.integers(18,55)),)
-  d.arc((x0,y0,x1,y1),0,360,fill=col,width=int(rng.integers(12,65)))
+  d.arc((min(x0,x1),min(y0,y1),max(x0,x1),max(y0,y1)),0,360,fill=col,width=int(rng.integers(12,65)))
  # High contrast, readable quote panel.
  d.rounded_rectangle((130,330,1790,750),radius=52,fill=(10,12,24,165),outline=(255,235,205,190),width=3)
  font_path="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
