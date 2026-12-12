@@ -12,4 +12,4 @@ target_compile_options(bin2vid PRIVATE
     -fdata-sections
 )
 
-target_link_options(bin2vid PRIVATE -Wl,--gc-sections)
+target_link_options(bin2vid PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
