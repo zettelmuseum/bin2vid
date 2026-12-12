@@ -73,7 +73,7 @@ def decode(img,B):
 
 def ff(args): subprocess.run(args,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 def recover(bits,rs,expected):
- nibble_values=(np.packbits(bits.reshape(-1,4),axis=1).reshape(-1)>>4).reshape(N*2,WORDS)
+ nibble_values=np.sum(bits.reshape(-1,4)*(1<<np.arange(4)),axis=1).reshape(N*2,WORDS)
  codewords=((nibble_values[0::2]<<4)|nibble_values[1::2]).T
  rx=codewords; out=[]
  for i in range(WORDS):
@@ -95,7 +95,8 @@ def main():
    nibbles=np.empty((N*2,WORDS),dtype=np.uint8)
    nibbles[0::2]=code>>4
    nibbles[1::2]=code&15
-   bits=((nibbles.reshape(-1,1)>>np.arange(3,-1,-1))&1).astype(np.uint8).reshape(-1)
+   # NativeFrameWriter maps carrier k to symbol bit (1 << k): LSB first.
+   bits=((nibbles.reshape(-1,1)>>np.arange(4))&1).astype(np.uint8).reshape(-1)
    rgb=artwork(seed)
    references.append(rgb.astype(np.uint8))
    frame=embed(rgb,bits,B)
