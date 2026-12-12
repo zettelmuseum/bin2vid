@@ -6,6 +6,7 @@
 #include <cstring>
 #include <vector>
 #include "carrier_core.h"
+#include "reed_solomon.h"
 
 using bin2vid::kWidth;
 using bin2vid::kHeight;
@@ -161,5 +162,104 @@ Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSample(
     jintArray result = env->NewIntArray(kCells);
     if (result == nullptr) return nullptr;
     env->SetIntArrayRegion(result, 0, kCells, decoded_array);
+    return result;
+}
+
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_de_zettelmuseum_bin2vid_NativeFramePacketCodec_nativeEncodeWords(
+        JNIEnv* env, jclass, jbyteArray payload_array, jint words_per_frame) {
+    constexpr int kDataBytes = 223;
+    constexpr int kParityBytes = 32;
+    constexpr int kCodewordBytes = kDataBytes + kParityBytes;
+    if (payload_array == nullptr || words_per_frame < 1 || words_per_frame > 26) {
+        throw_io(env, "Ungültige Eingabe für die native Reed-Solomon-Kodierung.");
+        return nullptr;
+    }
+    const jsize payload_length = env->GetArrayLength(payload_array);
+    if (payload_length > words_per_frame * kDataBytes) {
+        throw_io(env, "Reed-Solomon-Nutzdaten überschreiten die Frame-Kapazität.");
+        return nullptr;
+    }
+    jbyte* payload = env->GetByteArrayElements(payload_array, nullptr);
+    if (payload == nullptr) {
+        throw_io(env, "Nicht genügend Speicher für Reed-Solomon-Kodierung.");
+        return nullptr;
+    }
+    std::vector<uint8_t> encoded;
+    encoded.reserve(words_per_frame * kCodewordBytes);
+    try {
+        for (int word = 0; word < words_per_frame; ++word) {
+            std::vector<uint8_t> data(kDataBytes, 0);
+            const int start = word * kDataBytes;
+            for (int i = 0; i < kDataBytes && start + i < payload_length; ++i)
+                data[i] = static_cast<uint8_t>(payload[start + i]);
+            const auto codeword = bin2vid::ReedSolomon256::encode(data, kParityBytes);
+            encoded.insert(encoded.end(), codeword.begin(), codeword.end());
+        }
+    } catch (const std::exception& error) {
+        env->ReleaseByteArrayElements(payload_array, payload, JNI_ABORT);
+        throw_io(env, error.what());
+        return nullptr;
+    }
+    env->ReleaseByteArrayElements(payload_array, payload, JNI_ABORT);
+    jbyteArray result = env->NewByteArray(static_cast<jsize>(encoded.size()));
+    if (result == nullptr) return nullptr;
+    env->SetByteArrayRegion(result, 0, static_cast<jsize>(encoded.size()),
+            reinterpret_cast<const jbyte*>(encoded.data()));
+    return result;
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_de_zettelmuseum_bin2vid_NativeFramePacketCodec_nativeDecodeWords(
+        JNIEnv* env, jclass, jintArray symbols_array, jint words_per_frame,
+        jint data_start, jint payload_length) {
+    constexpr int kDataBytes = 223;
+    constexpr int kParityBytes = 32;
+    constexpr int kCodewordBytes = kDataBytes + kParityBytes;
+    constexpr int kCodewordSymbols = kCodewordBytes * 2;
+    if (symbols_array == nullptr || words_per_frame < 1 || words_per_frame > 26
+            || data_start < 0 || payload_length < 0
+            || payload_length > words_per_frame * kDataBytes
+            || data_start + words_per_frame * kCodewordSymbols > kCells) {
+        throw_io(env, "Ungültige Eingabe für die native Reed-Solomon-Dekodierung.");
+        return nullptr;
+    }
+    if (env->GetArrayLength(symbols_array) != kCells) {
+        throw_io(env, "Ungültige Anzahl von Bildsymbolen.");
+        return nullptr;
+    }
+    jint* symbols = env->GetIntArrayElements(symbols_array, nullptr);
+    if (symbols == nullptr) {
+        throw_io(env, "Nicht genügend Speicher für Reed-Solomon-Dekodierung.");
+        return nullptr;
+    }
+    std::vector<uint8_t> payload;
+    payload.reserve(words_per_frame * kDataBytes);
+    try {
+        for (int word = 0; word < words_per_frame; ++word) {
+            std::vector<uint8_t> codeword(kCodewordBytes, 0);
+            for (int nibble = 0; nibble < kCodewordSymbols; ++nibble) {
+                const int value = symbols[data_start + nibble * words_per_frame + word] & 0x0F;
+                const int byte_index = nibble / 2;
+                if ((nibble & 1) == 0) codeword[byte_index] = static_cast<uint8_t>(value << 4);
+                else codeword[byte_index] |= static_cast<uint8_t>(value);
+            }
+            bin2vid::ReedSolomon256::decode(codeword, kParityBytes);
+            payload.insert(payload.end(), codeword.begin(), codeword.begin() + kDataBytes);
+        }
+    } catch (const std::exception& error) {
+        env->ReleaseIntArrayElements(symbols_array, symbols, JNI_ABORT);
+        throw_io(env, error.what());
+        return nullptr;
+    }
+    env->ReleaseIntArrayElements(symbols_array, symbols, JNI_ABORT);
+    payload.resize(payload_length);
+    jbyteArray result = env->NewByteArray(payload_length);
+    if (result == nullptr) return nullptr;
+    if (payload_length > 0) {
+        env->SetByteArrayRegion(result, 0, payload_length,
+                reinterpret_cast<const jbyte*>(payload.data()));
+    }
     return result;
 }
