@@ -185,7 +185,7 @@ Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSample(
 
     prepare_basis();
     auto* observed = static_cast<const uint32_t*>(pixels);
-    jint decoded[kCells];
+    jint decoded[kCells] = {};
     for (int cell = 0; cell < cell_limit; ++cell) {
         const int origin_x = (cell % kGridWidth) * kTile;
         const int origin_y = (cell / kGridWidth) * kTile;
