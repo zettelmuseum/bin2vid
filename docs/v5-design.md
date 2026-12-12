@@ -215,3 +215,30 @@ All three pristine images decoded with zero bit errors. However, the codec resul
 | 24,000 | 49.36% | 50.04% | 29.70% |
 
 These error rates are at or near random and are not recoverable by a practical FEC scheme. The candidate is rejected. Its 180,000 bytes/s is raw theoretical capacity only and does not approach the 100,000 bytes/s recovered-payload requirement. The test did prove pristine mathematical round-trip, but not codec survival. The next design must explicitly account for codec quantization and resampling, and must still reserve enough margin to deliver at least 100,000 application bytes/s after FEC and framing.
+
+
+## 12px low-frequency tile carrier + end-to-end RS recovery (2026-12-12)
+
+The corrected 12x12 tile carrier uses four low-frequency signed cosine projections per tile. At 1920x1080 this gives 14,400 tiles x 4 bits = 57,600 raw bits/frame, or 172,800 raw bytes/s at 24 fps.
+
+A first end-to-end payload test now passes. It uses 28 independently decodable RS(255,223) codewords per frame (32 parity bytes/codeword), byte-interleaved before modulation. Each frame carries 6,244 payload bytes and 7,140 RS-coded bytes, leaving 480 carrier bits unused. The resulting theoretical application payload rate is **149,856 bytes/s before headers and other protocol overhead**.
+
+Amplitude 52, single-frame transcode measurements:
+
+| Profile | Raw bit errors | Max erroneous bytes in any RS word | RS words decoded | Payload SHA-256 |
+|---|---:|---:|---:|---|
+| Pristine | 0 | 0 | 28/28 | exact match |
+| H.264 1080p, 2 Mbit/s | 1 | 1 | 28/28 | exact match |
+| H.264 720p, 900 kbit/s | 157 | 10 | 28/28 | exact match |
+| VP9 1080p, 2 Mbit/s | 0 | 0 | 28/28 | exact match |
+
+All three transcoded profiles recovered the complete 6,244-byte payload and matched its SHA-256 exactly. This is the first measured result above the hard 100,000 recovered application bytes/s target, but only in a **single-frame synthetic test**. It is not yet a production acceptance result.
+
+Important limitations still open:
+- The source is a static artwork image encoded as a one-second video; this does not test changing data or changing artwork frame-to-frame.
+- Only one seed/payload and one encode/transcode pass per profile were tested.
+- No frame synchronization, robust header, packet loss recovery, or sustained multi-frame file framing is included in the measured payload rate.
+- The current amplitude-52 image has a visible periodic carrier texture; final aesthetic integration with large quote typography and varied full-frame artwork remains unproven.
+- The test profiles are local FFmpeg encodes, not actual YouTube/X/Twitter upload-and-download paths.
+
+**Decision:** retain this as the first promising carrier/FEC prototype, but do not integrate into the Android app or label the 100,000 bytes/s requirement production-proven yet. Next gates: multi-frame moving-content encode/decode, repeated randomized payloads, frame loss/reordering tests, header and synchronization overhead, and visual quality review. The final measured recovered application throughput, after all overhead and FEC, must remain at least 100,000 bytes/s at 24 fps.
