@@ -27,23 +27,29 @@ public final class FramePacketCodec {
     public static final int DATA_BYTES_PER_WORD = 223;
     public static final int PARITY_BYTES = 32;
     public static final int CODEWORD_BYTES = DATA_BYTES_PER_WORD + PARITY_BYTES;
-    public static final int WORDS_PER_FRAME = 17;
+    public static final int WORDS_PER_FRAME = 15;
+    public static final int LEGACY_WORDS_PER_FRAME = 17;
     public static final int CODEWORD_SYMBOLS = CODEWORD_BYTES * 2;
     public static final int PAYLOAD_BYTES_PER_FRAME = DATA_BYTES_PER_WORD * WORDS_PER_FRAME;
-    public static final int UNIQUE_FRAME_COPIES = 2;
+    public static final int LEGACY_PAYLOAD_BYTES_PER_FRAME =
+            DATA_BYTES_PER_WORD * LEGACY_WORDS_PER_FRAME;
+    public static final int UNIQUE_FRAME_COPIES = 1;
 
     public static final int VIDEO_WIDTH = 1920;
     public static final int VIDEO_HEIGHT = 1080;
     public static final int FRAME_RATE = 24;
     public static final int TILE_SIZE = 15;
     public static final int GRID_TOP = 0;
+    public static final int DATA_GRID_HEIGHT = 64;
+    public static final int RENDER_CELL_COUNT = GRID_WIDTH * DATA_GRID_HEIGHT;
+    public static final int QUOTE_HEIGHT = VIDEO_HEIGHT - DATA_GRID_HEIGHT * TILE_SIZE;
 
     private static final byte[] MAGIC = new byte[] { 'B', '2', 'V', '2' };
     private static final GenericGF FIELD = GenericGF.QR_CODE_FIELD_256;
 
     static {
         int needed = DATA_START + WORDS_PER_FRAME * CODEWORD_SYMBOLS;
-        if (needed > CELL_COUNT) {
+        if (needed > RENDER_CELL_COUNT) {
             throw new ExceptionInInitializerError("Frame layout exceeds the tile grid");
         }
     }
@@ -76,7 +82,7 @@ public final class FramePacketCodec {
 
         byte[] header = new byte[HEADER_BYTES];
         System.arraycopy(MAGIC, 0, header, 0, MAGIC.length);
-        header[4] = 2;
+        header[4] = 3;
         header[5] = (byte) (compressed ? 1 : 0);
         putInt(header, 6, sequence);
         putInt(header, 10, totalFrames);
@@ -157,13 +163,16 @@ public final class FramePacketCodec {
                 throw new IllegalArgumentException("Bin2Vid marker not found");
             }
         }
-        if ((header[4] & 0xFF) != 2) {
+        int version = header[4] & 0xFF;
+        if (version != 2 && version != 3) {
             throw new IllegalArgumentException("Unsupported Bin2Vid frame version");
         }
         if (getInt(header, 30) != crc32(header, 0, 30)) {
             throw new IllegalArgumentException("Frame header checksum failed");
         }
 
+        int wordsPerFrame = version == 2 ? LEGACY_WORDS_PER_FRAME : WORDS_PER_FRAME;
+        int payloadCapacity = DATA_BYTES_PER_WORD * wordsPerFrame;
         int flags = header[5] & 0xFF;
         int sequence = getInt(header, 6);
         int totalFrames = getInt(header, 10);
@@ -175,14 +184,14 @@ public final class FramePacketCodec {
 
         if (sequence < 0 || totalFrames < 1 || sequence >= totalFrames
                 || originalLength < 0 || packedLength < 0
-                || payloadLength > PAYLOAD_BYTES_PER_FRAME) {
+                || payloadLength > payloadCapacity) {
             throw new IllegalArgumentException("Invalid frame metadata");
         }
 
-        int[][] receivedWords = new int[WORDS_PER_FRAME][CODEWORD_BYTES];
+        int[][] receivedWords = new int[wordsPerFrame][CODEWORD_BYTES];
         for (int nibble = 0; nibble < CODEWORD_SYMBOLS; nibble++) {
-            for (int word = 0; word < WORDS_PER_FRAME; word++) {
-                int value = symbols[DATA_START + nibble * WORDS_PER_FRAME + word] & 0x0F;
+            for (int word = 0; word < wordsPerFrame; word++) {
+                int value = symbols[DATA_START + nibble * wordsPerFrame + word] & 0x0F;
                 int byteIndex = nibble / 2;
                 if ((nibble & 1) == 0) {
                     receivedWords[word][byteIndex] = value << 4;
@@ -193,8 +202,8 @@ public final class FramePacketCodec {
         }
 
         ReedSolomonDecoder decoder = new ReedSolomonDecoder(FIELD);
-        byte[] chunk = new byte[PAYLOAD_BYTES_PER_FRAME];
-        for (int word = 0; word < WORDS_PER_FRAME; word++) {
+        byte[] chunk = new byte[payloadCapacity];
+        for (int word = 0; word < wordsPerFrame; word++) {
             decoder.decode(receivedWords[word], PARITY_BYTES);
             for (int i = 0; i < DATA_BYTES_PER_WORD; i++) {
                 chunk[word * DATA_BYTES_PER_WORD + i] = (byte) receivedWords[word][i];
@@ -207,7 +216,7 @@ public final class FramePacketCodec {
         }
 
         return new DecodedFrame(sequence, totalFrames, originalLength, packedLength,
-                (flags & 1) != 0, fileCrc, payload);
+                (flags & 1) != 0, fileCrc, payload, payloadCapacity, version);
     }
 
     public static int codewordCellPosition(int word, int nibbleIndex) {
@@ -266,9 +275,12 @@ public final class FramePacketCodec {
         public final boolean compressed;
         public final int fileCrc;
         public final byte[] payload;
+        public final int payloadCapacity;
+        public final int formatVersion;
 
         DecodedFrame(int sequence, int totalFrames, int originalLength, int packedLength,
-                     boolean compressed, int fileCrc, byte[] payload) {
+                     boolean compressed, int fileCrc, byte[] payload,
+                     int payloadCapacity, int formatVersion) {
             this.sequence = sequence;
             this.totalFrames = totalFrames;
             this.originalLength = originalLength;
@@ -276,6 +288,8 @@ public final class FramePacketCodec {
             this.compressed = compressed;
             this.fileCrc = fileCrc;
             this.payload = payload;
+            this.payloadCapacity = payloadCapacity;
+            this.formatVersion = formatVersion;
         }
     }
 }
