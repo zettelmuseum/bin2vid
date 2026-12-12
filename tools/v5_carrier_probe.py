@@ -28,7 +28,7 @@ _BASIS = np.stack([
     _W * np.cos(_T)[:, None],
     _W * np.sin(_T)[:, None],
 ], axis=-1).reshape(TILE*TILE, 4)
-_PROJECTION = np.linalg.pinv(_BASIS.T)
+_PROJECTION = np.linalg.pinv(_BASIS)
 
 
 def artwork(seed: int) -> np.ndarray:
