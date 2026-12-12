@@ -128,6 +128,8 @@ jobs:
           FFMPEG_BIN="${FFMPEG_CANDIDATES[0]}"
           readelf -h "$FFMPEG_BIN" | grep -Eq 'Class:[[:space:]]+ELF64'
           readelf -h "$FFMPEG_BIN" | grep -Eq 'Machine:[[:space:]]+AArch64'
+          strings "$FFMPEG_BIN" | grep -q "libx264"
+          readelf -lW "$FFMPEG_BIN" | awk '$1 == "LOAD" { print $NF }'
           ! readelf -d "$FFMPEG_BIN" | grep -q NEEDED
           ! readelf -l "$FFMPEG_BIN" | grep -q INTERP
           mkdir -p app/src/main/jniLibs/arm64-v8a
