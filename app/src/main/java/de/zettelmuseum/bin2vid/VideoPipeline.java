@@ -146,7 +146,7 @@ public final class VideoPipeline {
                     "-map", "0:v:0",
                     "-vf", "scale=" + FramePacketCodec.VIDEO_WIDTH + ":"
                             + FramePacketCodec.VIDEO_HEIGHT + ":flags=lanczos",
-                    "-vsync", "0", "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1")) {
+                    "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1")) {
                 try { ffmpeg.stdin().close(); } catch (IOException ignored) { }
                 InputStream frames = ffmpeg.stdout();
                 while (readFrame(frames, grayFrame) >= 0) {
