@@ -55,6 +55,17 @@ public class FramePacketCodecTest {
     }
 
     @Test
+    public void headerRecoversOneDamagedCopy() throws Exception {
+        byte[] source = new byte[] { 11, 22, 33, 44, 55 };
+        int[] symbols = FramePacketCodec.encodeFrame(0, 1, source.length, source.length,
+                false, crc(source), source, 0, source.length);
+        symbols[FramePacketCodec.PILOT_CELLS + 8] ^= 7;
+
+        FramePacketCodec.DecodedFrame decoded = FramePacketCodec.decodeFrame(symbols);
+        assertArrayEquals(source, decoded.payload);
+    }
+
+    @Test
     public void badHeaderIsRejected() {
         byte[] source = new byte[] { 1, 2, 3 };
         int[] symbols = FramePacketCodec.encodeFrame(0, 1, 3, 3,
