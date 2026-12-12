@@ -73,7 +73,9 @@ def decode(img,B):
 
 def ff(args): subprocess.run(args,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 def recover(bits,rs,expected):
- rx=np.packbits(bits[:USED]).reshape(N,WORDS).T; out=[]
+ nibble_values=(np.packbits(bits.reshape(-1,4),axis=1).reshape(-1)>>4).reshape(N*2,WORDS)
+ codewords=((nibble_values[0::2]<<4)|nibble_values[1::2]).T
+ rx=codewords; out=[]
  for i in range(WORDS):
   try: out.append(bytes(rs.decode(bytes(rx[i]))[0]))
   except Exception: return False
