@@ -1,4 +1,4 @@
-name: Bin2Vid v5 carrier and artwork probes
+name: Bin2Vid v5 carrier, DCT-QIM and artwork probes
 
 on:
   push:
