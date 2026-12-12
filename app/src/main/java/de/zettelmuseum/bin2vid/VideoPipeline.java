@@ -155,6 +155,10 @@ public final class VideoPipeline {
                 throw new IOException("Es wurden keine MP4-Videodaten erzeugt.");
             }
             notify(listener, 94, "MP4 wird in den Zielordner kopiert …");
+        } catch (Exception error) {
+            //noinspection ResultOfMethodCallIgnored
+            temporaryMp4.delete();
+            throw error;
         } finally {
             if (encoder != null) {
                 try { encoder.stop(); } catch (Exception ignored) { }
