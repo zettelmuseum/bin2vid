@@ -17,8 +17,9 @@ def basis():
   p=np.cos(np.pi*(x+.5)*u/T)*np.cos(np.pi*(y+.5)*v/T);out.append((p/np.sqrt((p*p).sum())).astype(np.float32))
  return np.stack(out)
 def art(seed,frame):
+ # One unique artwork per video, held constant across frames just like the app.
  y,x=np.mgrid[0:H,0:W]
- z=126+24*np.sin((x+frame*2)/210)+19*np.cos((y+frame)/175)+12*np.sin((x+y+frame*3)/137)
+ z=126+24*np.sin(x/210)+19*np.cos(y/175)+12*np.sin((x+y)/137)
  z+=np.random.default_rng(seed).normal(0,2.0,(H,W))
  return np.clip(z,24,232).astype(np.float32)
 def encode_bits(seed,frame,rs):
