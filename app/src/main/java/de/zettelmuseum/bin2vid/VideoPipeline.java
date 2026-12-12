@@ -88,6 +88,7 @@ public final class VideoPipeline {
                     MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
 
             MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
+            MuxerState muxerState = new MuxerState();
             long inputFrameIndex = 0;
 
             for (int sequence = 0; sequence < totalFrames; sequence++) {
@@ -100,7 +101,7 @@ public final class VideoPipeline {
                 Bitmap bitmap = ArtFrameCodec.render(symbols);
 
                 for (int copy = 0; copy < FramePacketCodec.UNIQUE_FRAME_COPIES; copy++) {
-                    int inputIndex = awaitInputBuffer(encoder, muxer, bufferInfo);
+                    int inputIndex = awaitInputBuffer(encoder, muxer, bufferInfo, muxerState);
                     Image image = encoder.getInputImage(inputIndex);
                     if (image == null) {
                         throw new IOException("Der Video-Encoder stellt kein YUV-Eingabebild bereit.");
@@ -117,12 +118,7 @@ public final class VideoPipeline {
                             pts, 0);
                     inputFrameIndex++;
 
-                    int state = drainAvailable(encoder, muxer, bufferInfo,
-                            muxerStarted, trackIndex);
-                    if (state >= 0) {
-                        muxerStarted = true;
-                        trackIndex = state;
-                    }
+                    drainAvailable(encoder, muxer, bufferInfo, muxerState);
                 }
 
                 bitmap.recycle();
@@ -131,7 +127,7 @@ public final class VideoPipeline {
                         "MP4-Frames: " + (sequence + 1) + " / " + totalFrames);
             }
 
-            int inputIndex = awaitInputBuffer(encoder, muxer, bufferInfo);
+            int inputIndex = awaitInputBuffer(encoder, muxer, bufferInfo, muxerState);
             long eosPts = inputFrameIndex * 1_000_000L / FramePacketCodec.FRAME_RATE;
             encoder.queueInputBuffer(inputIndex, 0, 0, eosPts,
                     MediaCodec.BUFFER_FLAG_END_OF_STREAM);
@@ -142,28 +138,23 @@ public final class VideoPipeline {
                 if (result == MediaCodec.INFO_TRY_AGAIN_LATER) {
                     continue;
                 } else if (result == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    if (muxerStarted) {
-                        throw new IOException("Unerwarteter Wechsel des Encoder-Formats.");
-                    }
-                    trackIndex = muxer.addTrack(encoder.getOutputFormat());
-                    muxer.start();
-                    muxerStarted = true;
+                    startMuxerIfNeeded(encoder, muxer, muxerState);
                 } else if (result >= 0) {
                     ByteBuffer encoded = encoder.getOutputBuffer(result);
                     if (encoded != null && bufferInfo.size > 0) {
-                        if (!muxerStarted) {
+                        if (!muxerState.started) {
                             throw new IOException("Der Encoder lieferte Daten vor dem MP4-Format.");
                         }
                         encoded.position(bufferInfo.offset);
                         encoded.limit(bufferInfo.offset + bufferInfo.size);
-                        muxer.writeSampleData(trackIndex, encoded, bufferInfo);
+                        muxer.writeSampleData(muxerState.trackIndex, encoded, bufferInfo);
                     }
                     outputDone = (bufferInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
                     encoder.releaseOutputBuffer(result, false);
                 }
             }
 
-            if (!muxerStarted) {
+            if (!muxerState.started) {
                 throw new IOException("Es wurden keine MP4-Videodaten erzeugt.");
             }
             notify(listener, 100, "MP4 wurde erstellt.");
@@ -174,7 +165,7 @@ public final class VideoPipeline {
             }
             if (muxer != null) {
                 try {
-                    if (muxerStarted) {
+                    if (muxerState.started) {
                         muxer.stop();
                     }
                 } catch (Exception ignored) { }
@@ -347,48 +338,58 @@ public final class VideoPipeline {
     }
 
     private static int awaitInputBuffer(MediaCodec encoder, MediaMuxer muxer,
-                                        MediaCodec.BufferInfo info) throws IOException {
+                                        MediaCodec.BufferInfo info, MuxerState state)
+            throws IOException {
         long started = System.currentTimeMillis();
         while (true) {
             int index = encoder.dequeueInputBuffer(TIMEOUT_US);
             if (index >= 0) {
                 return index;
             }
-            drainAvailable(encoder, muxer, info, false, -1);
+            drainAvailable(encoder, muxer, info, state);
             if (System.currentTimeMillis() - started > 60_000L) {
                 throw new IOException("Zeitüberschreitung beim Video-Encoder.");
             }
         }
     }
 
-    /** Returns the muxer track index when the output format first becomes available. */
-    private static int drainAvailable(MediaCodec encoder, MediaMuxer muxer,
-                                      MediaCodec.BufferInfo info,
-                                      boolean muxerStarted, int trackIndex) throws IOException {
-        int newlyStartedTrack = -1;
+    private static void startMuxerIfNeeded(MediaCodec encoder, MediaMuxer muxer,
+                                           MuxerState state) throws IOException {
+        if (state.started) {
+            throw new IOException("Unerwarteter Wechsel des Encoder-Formats.");
+        }
+        state.trackIndex = muxer.addTrack(encoder.getOutputFormat());
+        muxer.start();
+        state.started = true;
+    }
+
+    private static void drainAvailable(MediaCodec encoder, MediaMuxer muxer,
+                                       MediaCodec.BufferInfo info, MuxerState state)
+            throws IOException {
         while (true) {
             int result = encoder.dequeueOutputBuffer(info, 0);
             if (result == MediaCodec.INFO_TRY_AGAIN_LATER) {
                 break;
             } else if (result == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                if (muxerStarted || newlyStartedTrack >= 0) {
-                    throw new IOException("Unerwarteter Wechsel des Encoder-Formats.");
-                }
-                newlyStartedTrack = muxer.addTrack(encoder.getOutputFormat());
-                muxer.start();
+                startMuxerIfNeeded(encoder, muxer, state);
             } else if (result >= 0) {
                 ByteBuffer encoded = encoder.getOutputBuffer(result);
-                int activeTrack = newlyStartedTrack >= 0 ? newlyStartedTrack : trackIndex;
-                boolean started = muxerStarted || newlyStartedTrack >= 0;
-                if (encoded != null && info.size > 0 && started) {
+                if (encoded != null && info.size > 0) {
+                    if (!state.started) {
+                        throw new IOException("Der Encoder lieferte Daten vor dem MP4-Format.");
+                    }
                     encoded.position(info.offset);
                     encoded.limit(info.offset + info.size);
-                    muxer.writeSampleData(activeTrack, encoded, info);
+                    muxer.writeSampleData(state.trackIndex, encoded, info);
                 }
                 encoder.releaseOutputBuffer(result, false);
             }
         }
-        return newlyStartedTrack;
+    }
+
+    private static final class MuxerState {
+        boolean started;
+        int trackIndex = -1;
     }
 
     private static void bitmapToYuv(Bitmap bitmap, Image image) throws IOException {
