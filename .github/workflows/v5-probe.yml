@@ -5,6 +5,7 @@ on:
     branches: [v5-prototype]
     paths:
       - "tools/v5_tile12_probe.py"
+      - "tools/v5_tile12_fec_probe.py"
       - "tools/v5_artwork_gallery.py"
       - ".github/workflows/v5-probe.yml"
   workflow_dispatch:
@@ -26,7 +27,12 @@ jobs:
       - name: Run 12px scale-aware low-frequency tile probe
         run: |
           python3 tools/v5_tile12_probe.py --out v5-tile12
-      - name: Install Reed-Solomon test dependency\n        run: python3 -m pip install --break-system-packages reedsolo\n      - name: Run end-to-end RS payload recovery gate\n        run: |\n          python3 tools/v5_tile12_fec_probe.py\n      - name: Generate artwork and quote gallery
+      - name: Install Reed-Solomon test dependency
+        run: python3 -m pip install --break-system-packages reedsolo
+      - name: Run end-to-end RS payload recovery gate
+        run: |
+          python3 tools/v5_tile12_fec_probe.py
+      - name: Generate artwork and quote gallery
         run: |
           python3 tools/v5_artwork_gallery.py --out v5-art-gallery
       - name: Upload measurements
@@ -35,6 +41,7 @@ jobs:
           name: bin2vid-v5-tile12-probe
           path: |
             v5-tile12/
+            v5-tile12-fec/
             v5-art-gallery/
           if-no-files-found: error
           retention-days: 3
