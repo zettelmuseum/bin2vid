@@ -3,7 +3,6 @@ name: Android build
 on:
   push:
     branches: [main, v5-prototype]
-  pull_request:
   workflow_dispatch:
 
 permissions:
