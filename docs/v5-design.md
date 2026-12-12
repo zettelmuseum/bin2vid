@@ -127,3 +127,23 @@ Added `tools/v5_artwork_gallery.py` and a CI artifact containing four different 
 Gallery artifact: GitHub Actions run 10, artifact `bin2vid-v5-carrier-probe` (3-day retention). The images are diagnostic samples, not app output.
 
 **Next direction:** stop using independently decoded 15x15 spatial cells. Investigate a non-grid global transform / spread-spectrum carrier with spatially distributed synchronization, and measure its rate/error trade-off before any app integration. The decoder must not depend on a separately supplied clean reference image. No throughput claim is made from this gallery.
+
+
+## Blind DCT-QIM first local measurements (2026-12-12)
+
+The first CI attempt exposed a literal escaped newline in the probe source; this syntax error was corrected. I then ran the same DCT-QIM implementation locally with FFmpeg (1920x1080, 4x4 blocks, one bit/block, coefficient (2,1)).
+
+At quantization step 24:
+- pristine decode: 0 errors
+- H.264 1080p 2 Mbit/s: 63,436 / 129,600 bit errors (48.95%)
+- H.264 720p 900 kbit/s followed by upscaling: 64,577 / 129,600 (49.83%)
+- VP9 1080p 2 Mbit/s: 8,648 / 129,600 (6.67%)
+
+A local step-size sweep showed:
+- step 48: H.264 1080p 0 errors; VP9 0 errors; H.264 720p still 64,461 errors (49.74%).
+- step 64: H.264 1080p 0; VP9 0; H.264 720p 61,007 (47.07%).
+- step 80: H.264 1080p 36; VP9 0; H.264 720p 61,207 (47.22%).
+
+The near-50% 720p result is a catastrophic loss of the 4x4 block lattice after non-integer spatial rescaling, not a small FEC problem. Increasing quantization strength does not fix that. The 48-step result also implies stronger visible coefficient distortion and is not accepted as an aesthetic solution.
+
+**Decision:** reject this 4x4 block-DCT design as the main carrier. It demonstrates that a blind transform-domain carrier is possible at native resolution, but fails the required 720p resilience. A viable design must be scale-tolerant (multi-scale synchronization/carrier, larger spatial support, or resampling-aware detection) and must be visually evaluated before further capacity optimization. The nominal 388,800 B/s is raw uncoded capacity only and is not achieved application throughput.
