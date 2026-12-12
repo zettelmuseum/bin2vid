@@ -256,3 +256,30 @@ The Android app invokes a bundled static ARM64 FFmpeg executable through `Ffmpeg
 Headless CI has passed the shared native carrier, Reed-Solomon and packet-codec tests, as well as native binary-video-binary recovery after H.264 720p CRF 22. The Android ARM64 APK build and 16 KiB LOAD-alignment verification also passed, and the `bin2vid-debug-apk` artifact was uploaded. The instrumentation round-trip test is built but is not executed by this emulator-free workflow; therefore direct execution on the Poco M5 remains unverified.
 
 The new multi-frame probes now fail CI unless every frame's recovered payload matches exactly. They test changing payloads through H.264 1080p, H.264 720p and VP9, followed by higher-bitrate and aesthetic/quote-carrier profiles. These gates are still running; no production claim of 100,000 recovered bytes/s after social-platform recompression is made until the full multi-frame results pass. The local FFmpeg tests are not a substitute for YouTube/X/Twitter upload-and-download testing.
+
+
+## Current native v5 prototype status (2026-12-12, supersedes earlier integration notes)
+
+The Android artwork path is now native end-to-end. artwork_core.h renders the seeded gradient/glow/shape composition and rasterizes the large UTF-8 quote with stb_truetype; it also prepares the Y, remainder, U and V planes. NativeArtwork.java is only a JNI adapter. ArtFrameCodec.java is now a thin Android adapter for native artwork, native carrier writing and Android image interfaces; it no longer draws the composition or quote in Java.
+
+The packed YUV base is passed as one byte array to the JNI frame writer. The native writer's JNI signatures now match the Java declarations, and the same packed layout is used for both raw FFmpeg frames and YUV_420_888 encoder images. The native artwork renderer constrains source luma to 60–195 to preserve headroom for the four signed carrier components.
+
+A production carrier bug was fixed: the writer previously forced the absolute basis coefficient to a target, while the decoder correlates the difference between the observed frame and the reference artwork. It now writes the signed carrier delta directly relative to the reference. This makes the production writer and reader mathematically consistent on textured artwork.
+
+Latest successful headless results on GitHub Actions:
+- Native artwork is deterministic for the same quote/seed and changes when either the quote or seed changes.
+- Artwork YUV planes have the expected dimensions; all 14,400 artwork-backed carrier cells round-trip exactly.
+- Shared carrier writer/reader: 14,400/14,400 symbols exact.
+- Reed–Solomon: 100 trials, each correcting 0–16 random byte errors per RS(255,223) codeword.
+- Packet codec: 5,575 payload bytes/frame; correction through 16 byte errors per word.
+- H.264 720p CRF 18 carrier test: 0 errors across 345,600 symbols.
+- Full 24-frame binary → YUV video → H.264 720p CRF 22 → grayscale → binary round-trip: 133,800 bytes recovered, 133,800 bytes/s, 24/24 frames exact. This meets the 100,000 bytes/s minimum in this specific local FFmpeg profile.
+- ARM64 debug APK built; APK zip alignment, extractNativeLibs, and all native ELF LOAD segments were checked for 16 KiB alignment. Artifact from this build: bin2vid-debug-apk, GitHub Actions run 49024190021, artifact ID 16637917384.
+
+Still not established:
+- Actual YouTube, X/Twitter or other social-platform upload/download recompression.
+- Robustness across a broad multi-seed/multi-payload transcode matrix, frame-rate conversion, frame loss and cropping.
+- Visual quality review across many quotes and seeds.
+- Installation and execution on a physical Poco M5. The CI path is headless and does not use an emulator; the instrumentation APK is built but not run.
+
+Do not describe the 133,800 bytes/s result as social-platform-proof or release-ready. It is an exact 24-frame local FFmpeg 720p CRF 22 result, not a platform upload/download result.
