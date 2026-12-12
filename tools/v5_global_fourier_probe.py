@@ -60,7 +60,7 @@ def transcode(src,dst,opts):
     return p.returncode==0
 
 def readgray(path):
-    raw=subprocess.check_output(["ffmpeg","-v","error","-i",str(path),"-frames:v","1",
+    raw=subprocess.check_output(["ffmpeg","-v","error","-i",str(path),"-frames:v","1","-vf",f"scale={W}:{H}:flags=bicubic",
                                   "-f","rawvideo","-pix_fmt","gray","-"])
     return np.frombuffer(raw,np.uint8).reshape(H,W)
 
