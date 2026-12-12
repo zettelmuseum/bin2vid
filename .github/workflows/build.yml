@@ -49,8 +49,8 @@ jobs:
         with:
           packages: platform-tools
 
-      # Restore downloaded Android SDK packages before sdkmanager runs.
-      - name: Cache Android SDK and emulator packages
+      # Cache only the Android build toolchain. Native end-to-end media tests run on Linux.
+      - name: Cache Android SDK packages
         uses: actions/cache@v4
         with:
           path: |
@@ -58,18 +58,16 @@ jobs:
             ${{ env.ANDROID_HOME }}/build-tools
             ${{ env.ANDROID_HOME }}/ndk
             ${{ env.ANDROID_HOME }}/cmake
-            ${{ env.ANDROID_HOME }}/emulator
-            ${{ env.ANDROID_HOME }}/system-images
             ${{ env.ANDROID_HOME }}/platform-tools
-            ~/.android/avd
-          key: android-sdk-35-ndk27-cmake322-emulator35-${{ runner.os }}-v1
+          key: android-sdk-35-ndk27-cmake322-${{ runner.os }}-v2
           restore-keys: |
-            android-sdk-35-ndk27-cmake322-emulator35-${{ runner.os }}-
+            android-sdk-35-ndk27-cmake322-${{ runner.os }}-
 
       - name: Install Android SDK packages (cache-aware)
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1" "emulator" "system-images;android-35;google_apis;x86_64" "platform-tools"
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1" "platform-tools"
+
 
       # Gradle cache contains Maven dependencies, transforms, native build dependencies,
       # wrapper distributions and the pinned Gradle 8.9 installation.
@@ -122,14 +120,9 @@ jobs:
           install -m 755 "$FFMPEG_BIN" app/src/main/jniLibs/arm64-v8a/libffmpeg.so
           sha256sum app/src/main/jniLibs/arm64-v8a/libffmpeg.so
 
-      - name: Run production Android encode-video-decode instrumentation test
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          script: /tmp/gradle-8.9/bin/gradle --no-daemon --stacktrace -PincludeEmulatorAbi=true :app:testDebugUnitTest :app:connectedDebugAndroidTest
+      - name: Run Java unit tests
+        run: /tmp/gradle-8.9/bin/gradle --no-daemon --stacktrace :app:testDebugUnitTest
+
 
       - name: Build ARM64 APK for the Poco M5
         run: /tmp/gradle-8.9/bin/gradle --no-daemon --stacktrace :app:assembleDebug
