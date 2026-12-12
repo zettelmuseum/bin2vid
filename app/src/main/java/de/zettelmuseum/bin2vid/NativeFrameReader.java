@@ -10,6 +10,21 @@ final class NativeFrameReader {
 
     private NativeFrameReader() { }
 
+    static int[] sampleRgb(byte[] rgb, int[] reference, int cellLimit) {
+        if (rgb == null || rgb.length != FramePacketCodec.VIDEO_WIDTH
+                * FramePacketCodec.VIDEO_HEIGHT * 3) {
+            throw new IllegalArgumentException("Wrong RGB24 frame size");
+        }
+        if (reference == null || reference.length != FramePacketCodec.VIDEO_WIDTH
+                * FramePacketCodec.VIDEO_HEIGHT) {
+            throw new IllegalArgumentException("Wrong reference pixel count");
+        }
+        return nativeSampleRgb(rgb, reference, cellLimit);
+    }
+
+    private static native int[] nativeSampleRgb(byte[] rgb, int[] reference,
+                                                 int cellLimit);
+
     static int[] sample(Bitmap bitmap, int[] reference, int cellLimit) {
         return nativeSample(bitmap, reference, cellLimit);
     }
