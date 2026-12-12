@@ -28,21 +28,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg python3-numpy python3-pil
-      - name: Run codec impairment matrix
-        run: |
-          python3 tools/v5_carrier_probe.py --out v5-probe-results
-      - name: Run blind DCT-QIM carrier probe
-        run: |
-          python3 tools/v5_dct_qim_probe.py --out v5-dct-probe
-      - name: Run 8x8 multi-coefficient DCT-QIM sweep
-        run: |
-          python3 tools/v5_dct8_probe.py --out v5-dct8-probe
-      - name: Run scale-aware macro-tile DCT probe
-        run: |
-          python3 tools/v5_macrotile_probe.py --out v5-macrotile-probe
-      - name: Run overlapping spread-spectrum DCT probe
-        run: |
-          python3 tools/v5_overlap_probe.py --out v5-overlap-probe
       - name: Run global Fourier QIM probe (pristine-gated)
         run: |
           python3 tools/v5_global_fourier_probe.py --out v5-global-fourier
