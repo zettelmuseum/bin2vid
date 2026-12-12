@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
                 | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         quoteInput.setMinLines(2);
         quoteInput.setMaxLines(3);
-        quoteInput.setFilters(new InputFilter[] { new InputFilter.LengthFilter(140) });
+        quoteInput.setFilters(new InputFilter[] { new InputFilter.LengthFilter(72) });
         quoteInput.setPadding(dp(12), dp(10), dp(12), dp(10));
         quoteInput.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
                 Color.rgb(91, 123, 139)));
@@ -120,8 +120,9 @@ public class MainActivity extends Activity {
         root.addView(status, matchWrap());
 
         TextView details = new TextView(this);
-        details.setText("Das Zitat erscheint gut lesbar im unteren Bildstreifen. Die Binärdaten liegen nur im oberen Bildbereich. "
-                + "Nach einer Neukomprimierung immer prüfen, ob sich die Datei vollständig wiederherstellen lässt.");
+        details.setText("Das Zitat steht groß und zentral direkt über der individuellen Kunstgrafik. "
+                + "Jedes Video erhält eigene Farben und Formen; die Datenkodierung läuft auch unter den Buchstaben weiter. "
+                + "Nach einer Neukomprimierung immer die Wiederherstellung prüfen.");
         details.setTextColor(Color.rgb(133, 151, 169));
         details.setTextSize(12);
         details.setGravity(Gravity.CENTER);
