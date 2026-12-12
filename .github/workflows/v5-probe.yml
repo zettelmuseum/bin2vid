@@ -9,7 +9,7 @@ on:
       - "tools/v5_dct_qim_probe.py"
       - "tools/v5_dct8_probe.py"
       - "tools/v5_macrotile_probe.py"
-      - "tools/v5_overlap_probe.py"
+      - "tools/v5_overlap_probe.py"\n      - "tools/v5_global_fourier_probe.py"
       - ".github/workflows/v5-probe.yml"
   workflow_dispatch:
 
@@ -42,7 +42,7 @@ jobs:
       - name: Run overlapping spread-spectrum DCT probe
         run: |
           python3 tools/v5_overlap_probe.py --out v5-overlap-probe
-      - name: Generate artwork and quote gallery
+      - name: Run global Fourier QIM probe (pristine-gated)\n        run: |\n          python3 tools/v5_global_fourier_probe.py --out v5-global-fourier\n      - name: Generate artwork and quote gallery
         run: |
           python3 tools/v5_artwork_gallery.py --out v5-art-gallery
       - name: Upload measurements
@@ -55,6 +55,6 @@ jobs:
             v5-dct-probe/
             v5-dct8-probe/
             v5-macrotile-probe/
-            v5-overlap-probe/
+            v5-overlap-probe/\n            v5-global-fourier/
           if-no-files-found: error
           retention-days: 3
