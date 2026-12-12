@@ -12,7 +12,7 @@ import static org.junit.Assert.*;
 
 public class FramePacketCodecTest {
     @Test
-    public void frameRoundTripsTwoCodewords() throws Exception {
+    public void frameRoundTripsAllCodewords() throws Exception {
         byte[] source = new byte[FramePacketCodec.PAYLOAD_BYTES_PER_FRAME];
         new Random(7391L).nextBytes(source);
         int[] symbols = FramePacketCodec.encodeFrame(0, 1, source.length, source.length,
@@ -25,7 +25,7 @@ public class FramePacketCodecTest {
     }
 
     @Test
-    public void reedSolomonRepairsSixteenDamagedBytesPerWord() throws Exception {
+    public void reedSolomonRepairsSixteenDamagedBytesInEveryCodeword() throws Exception {
         byte[] source = new byte[FramePacketCodec.PAYLOAD_BYTES_PER_FRAME];
         new Random(88221L).nextBytes(source);
         int[] symbols = FramePacketCodec.encodeFrame(0, 1, source.length, source.length,
@@ -59,7 +59,7 @@ public class FramePacketCodecTest {
         byte[] source = new byte[] { 1, 2, 3 };
         int[] symbols = FramePacketCodec.encodeFrame(0, 1, 3, 3,
                 false, crc(source), source, 0, source.length);
-        symbols[FramePacketCodec.SYNC_CELLS + 4] ^= 1;
+        for (int copy = 0; copy < FramePacketCodec.HEADER_REPETITIONS; copy++) {\n            symbols[FramePacketCodec.PILOT_CELLS + copy * FramePacketCodec.HEADER_SYMBOLS + 8] ^= 1;\n        }
         try {
             FramePacketCodec.decodeFrame(symbols);
             fail("Expected invalid header");
