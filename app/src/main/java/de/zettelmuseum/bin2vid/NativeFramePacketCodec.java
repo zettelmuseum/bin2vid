@@ -1,6 +1,6 @@
 package de.zettelmuseum.bin2vid;
 
-/** JNI bridge for packet framing's Reed-Solomon codewords. */
+/** JNI bridge for the complete native frame packet codec. */
 final class NativeFramePacketCodec {
     static {
         System.loadLibrary("bin2vid");
@@ -8,16 +8,24 @@ final class NativeFramePacketCodec {
 
     private NativeFramePacketCodec() { }
 
-    static byte[] encodeWords(byte[] payload, int wordsPerFrame) {
-        return nativeEncodeWords(payload, wordsPerFrame);
+    static int[] encodeFrame(int sequence, int totalFrames,
+                             int originalLength, int packedLength,
+                             boolean compressed, int fileCrc, byte[] packed,
+                             int payloadOffset, int payloadLength,
+                             int visualSeed, byte[] quoteUtf8) {
+        return nativeEncodeFrame(sequence, totalFrames, originalLength, packedLength,
+                compressed, fileCrc, packed, payloadOffset, payloadLength,
+                visualSeed, quoteUtf8);
     }
 
-    static byte[] decodeWords(int[] symbols, int wordsPerFrame,
-                              int dataStart, int payloadLength) {
-        return nativeDecodeWords(symbols, wordsPerFrame, dataStart, payloadLength);
+    static byte[] decodePayload(int[] symbols) {
+        return nativeDecodePayload(symbols);
     }
 
-    private static native byte[] nativeEncodeWords(byte[] payload, int wordsPerFrame);
-    private static native byte[] nativeDecodeWords(int[] symbols, int wordsPerFrame,
-                                                    int dataStart, int payloadLength);
+    private static native int[] nativeEncodeFrame(
+            int sequence, int totalFrames, int originalLength, int packedLength,
+            boolean compressed, int fileCrc, byte[] packed,
+            int payloadOffset, int payloadLength, int visualSeed, byte[] quoteUtf8);
+
+    private static native byte[] nativeDecodePayload(int[] symbols);
 }
