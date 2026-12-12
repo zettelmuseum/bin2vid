@@ -2,6 +2,7 @@
 #include <android/log.h>
 #include <algorithm>
 #include <cmath>
+#include <mutex>
 #include <cstdint>
 
 namespace {
@@ -14,10 +15,9 @@ constexpr int kCells = kGridWidth * kGridHeight;
 constexpr int kTilePixels = kTile * kTile;
 
 int8_t g_patterns[16][kTilePixels];
-bool g_patterns_ready = false;
+std::once_flag g_patterns_once;
 
-void prepare_patterns() {
-    if (g_patterns_ready) return;
+void prepare_patterns_once() {
     double cosine[kTile], sine[kTile];
     for (int i = 0; i < kTile; ++i) {
         const double angle = 2.0 * M_PI * (i + 0.5) / kTile;
@@ -43,7 +43,10 @@ void prepare_patterns() {
             }
         }
     }
-    g_patterns_ready = true;
+}
+
+void prepare_patterns() {
+    std::call_once(g_patterns_once, prepare_patterns_once);
 }
 
 inline int gray(int value) {
@@ -112,6 +115,7 @@ Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWrite(
         return;
     }
 
+    prepare_patterns();
     jbyte* base_y = static_cast<jbyte*>(env->GetPrimitiveArrayCritical(base_y_array, nullptr));
     jbyte* remainder = static_cast<jbyte*>(env->GetPrimitiveArrayCritical(remainder_array, nullptr));
     jbyte* base_u = static_cast<jbyte*>(env->GetPrimitiveArrayCritical(base_u_array, nullptr));
@@ -128,7 +132,6 @@ Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWrite(
         return;
     }
 
-    prepare_patterns();
     for (int cell = 0; cell < kCells; ++cell) {
         const uint32_t symbol = static_cast<uint32_t>(symbols[cell]) & 15u;
         const int px = (gray(static_cast<int>(symbol & 3u)) + phase_x(cell)) & 3;
