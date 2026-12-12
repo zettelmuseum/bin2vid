@@ -34,4 +34,4 @@ The quote and artwork are visible metadata, not encryption. CRCs detect accident
 
 ## Build
 
-The workflow caches the Android SDK, NDK, CMake, Gradle and the static FFmpeg archive. It builds an ARM64 debug APK and compiles the instrumentation-test APK headlessly, without starting an emulator. The target device is ARM64 Android.
+The workflow caches the Android SDK, NDK, CMake and Gradle; the pinned static FFmpeg archive is vendored in binary chunks in the repository. It builds an ARM64 debug APK and compiles the instrumentation-test APK headlessly, without starting an emulator. The target device is ARM64 Android.
