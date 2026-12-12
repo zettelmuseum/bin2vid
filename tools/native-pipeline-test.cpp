@@ -78,15 +78,21 @@ int main(int argc, char** argv) {
             }
             const auto symbols = sample_luma(frame.data(), kWidth,
                     reference.data(), kWidth, kCells);
-            const auto packet = decode_packet_frame(symbols);
-            if (packet.header.sequence != sequence
-                    || packet.header.total_frames != kFrames
-                    || packet.header.original_length != static_cast<int32_t>(source.size())
-                    || packet.header.file_crc != packet_crc32(source.data(), source.size())) {
-                std::fprintf(stderr, "metadata mismatch in frame %d\n", sequence);
+            try {
+                const auto packet = decode_packet_frame(symbols);
+                if (packet.header.sequence != sequence
+                        || packet.header.total_frames != kFrames
+                        || packet.header.original_length != static_cast<int32_t>(source.size())
+                        || packet.header.file_crc != packet_crc32(source.data(), source.size())) {
+                    std::fprintf(stderr, "metadata mismatch in frame %d\\n", sequence);
+                    return 1;
+                }
+                recovered.insert(recovered.end(), packet.payload.begin(), packet.payload.end());
+            } catch (const std::exception& error) {
+                std::fprintf(stderr, "frame %d packet decode failed: %s\\n",
+                        sequence, error.what());
                 return 1;
             }
-            recovered.insert(recovered.end(), packet.payload.begin(), packet.payload.end());
         }
     }
     std::fclose(raw);
