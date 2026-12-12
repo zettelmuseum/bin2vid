@@ -86,6 +86,7 @@ def main():
  rs=RSCodec(32); B=basis(); seed=20261212; payloads=[]
  with tempfile.TemporaryDirectory() as td0:
   td=Path(td0)
+  references=[]
   for f in range(FRAMES):
    rng=np.random.default_rng(seed+f*7919)
    payload=rng.integers(0,256,PAYLOAD,dtype=np.uint8).tobytes(); payloads.append(payload)
@@ -96,6 +97,7 @@ def main():
    nibbles[1::2]=code&15
    bits=((nibbles.reshape(-1,1)>>np.arange(3,-1,-1))&1).astype(np.uint8).reshape(-1)
    rgb=artwork(seed)
+   references.append(rgb.astype(np.uint8))
    frame=embed(rgb,bits,B)
    Image.fromarray(frame).save(td/f"f-{f:03d}.png")
   master=td/"master.mkv"
@@ -111,7 +113,7 @@ def main():
    raw=subprocess.check_output(["ffmpeg","-v","error","-i",str(dst),"-vsync","0","-vf",f"scale={W}:{H}:flags=bicubic","-f","rawvideo","-pix_fmt","rgb24","-"])
    frames=np.frombuffer(raw,np.uint8).reshape(-1,H,W,3)
    good=0
-   for i,fr in enumerate(frames[:FRAMES]): good+=int(recover(decode(fr,B),rs,payloads[i]))
+   for i,fr in enumerate(frames[:FRAMES]): good+=int(recover(decode(fr,references[i],B),rs,payloads[i]))
    result["profiles"][name]={"decoded_frames":len(frames),"exact_frames":good,"all_exact":good==FRAMES}
   Image.fromarray(frame).save(out/"sample.png")
   (out/"results.json").write_text(json.dumps(result,indent=2)+"\n")
