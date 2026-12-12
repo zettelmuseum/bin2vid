@@ -71,8 +71,8 @@ def main():
    decoded=frames(dst); rows=[]; good=0; maxe=0; badtotal=0
    for i in range(min(24,len(decoded))):
     ok,me,ba=recover(decode(decoded[i],B),rs,expected[i],words[i])
-    good+=int(ok);maxe=max(maxe,me);badtotal+=ba
-    rows.append({"frame":i,"payload_match":ok,"max_byte_errors":me,"failed_codewords":ba})
+    good+=int(ok);maxe=max(maxe,int(me));badtotal+=int(ba)
+    rows.append({"frame":i,"payload_match":ok,"max_byte_errors":int(me),"failed_codewords":int(ba)})
    result["profiles"][name]={"decoded_frames":len(decoded),"exact_payload_frames":good,"max_byte_errors":maxe,"failed_codewords_total":badtotal,"all_24_exact":len(decoded)==24 and good==24,"frame_results":rows}
   (out/"results.json").write_text(json.dumps(result,indent=2)+"\n")
   print(json.dumps(result,indent=2))
