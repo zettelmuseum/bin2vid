@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 W, H, TILE = 1920, 1080, 15
 GW, GH = W // TILE, H // TILE
 N = GW * GH
-AMP = 18.0
+AMP = 24.0
 PHASES = 8
 _T = (np.arange(TILE) + .5) * (2*np.pi/TILE)
 _W = np.outer(np.hanning(TILE), np.hanning(TILE)).astype(np.float32)
