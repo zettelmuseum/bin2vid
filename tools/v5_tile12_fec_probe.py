@@ -59,10 +59,10 @@ def encode(base,bits,B):
         out[sl]=tile
     return np.clip(np.rint(out),0,255).astype(np.uint8)
 
-def decode(img,B):
+def decode(img,B,reference):
     if img.shape!=(H,W):
         img=np.asarray(Image.fromarray(img).resize((W,H),Image.Resampling.BICUBIC))
-    a=img.astype(np.float32).reshape(H//T,T,W//T,T).transpose(0,2,1,3)
+    a=(img.astype(np.float32)-reference.astype(np.float32)).reshape(H//T,T,W//T,T).transpose(0,2,1,3)
     vals=np.stack([np.einsum('ij,xyij->xy',p,a,optimize=True) for p in B],axis=-1)
     return np.asarray(vals>0,dtype=np.uint8).reshape(-1)
 
@@ -96,7 +96,7 @@ def main():
     expected_payload,code,bits=make_bits(seed,rs)
     base=artwork(seed);B=basis()
     coded=encode(base,bits, B)
-    pristine=decode(coded,B)
+    pristine=decode(coded,B,base)
     results={"scheme":"12px low-frequency tile carrier + byte-interleaved RS(255,223)",
       "amplitude":AMP,"raw_carrier_bytes_per_second":TOTAL_BITS/8*24,
       "rs_payload_bytes_per_frame":PAYLOAD_BYTES,"rs_code_bytes_per_frame":CODE_BYTES,
@@ -114,7 +114,7 @@ def main():
        ("vp9_1080p_2m",["-c:v","libvpx-vp9","-b:v","2M","-pix_fmt","yuv420p"])]
       for name,opts in tests:
         dst=td/(name+".mp4");ff(["ffmpeg","-y","-v","error","-i",str(src),*opts,"-frames:v","1",str(dst)])
-        got=decode(readgray(dst),B)
+        got=decode(readgray(dst),B,base)
         results["profiles"][name]={"bit_errors":int(np.count_nonzero(got!=bits.reshape(-1))),**recover(got,rs,code)}
     (out/"results.json").write_text(json.dumps(results,indent=2)+"\n")
     print(json.dumps(results,indent=2))
