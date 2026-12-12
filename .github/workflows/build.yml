@@ -20,6 +20,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Test native seeded artwork and quote renderer on Linux
+        run: |
+          set -eux
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-function tools/native-artwork-test.cpp -o /tmp/bin2vid-native-artwork-test
+          /tmp/bin2vid-native-artwork-test
+
       - name: Test shared native carrier core on Linux (no emulator)
         run: |
           set -eux
