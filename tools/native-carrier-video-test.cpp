@@ -1,4 +1,5 @@
 #include "../app/src/main/cpp/carrier_core.h"
+#include "../app/src/main/cpp/packet_codec.h"
 
 #include <array>
 #include <cstdint>
@@ -70,6 +71,6 @@ int main(int argc, char** argv) {
         return errors == 0 ? 0 : 1;
     }
     std::printf("Generated %d frames; format payload rate: %d bytes/s at 24 fps.\n",
-            kFrames, 5798 * 24);
+            kFrames, kPacketPayloadBytes * 24);
     return 0;
 }
