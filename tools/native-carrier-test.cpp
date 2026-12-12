@@ -16,7 +16,8 @@ int main() {
         state ^= state << 13;
         state ^= state >> 17;
         state ^= state << 5;
-        reference[i] = static_cast<uint8_t>(112 + ((i % kWidth) / 24) % 40\n                + ((i / kWidth) / 18) % 30 + (state % 7));
+        reference[i] = static_cast<uint8_t>(112 + ((i % kWidth) / 24) % 40
+                + ((i / kWidth) / 18) % 30 + (state % 7));
     }
     encoded = reference;
 
