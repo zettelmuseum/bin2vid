@@ -80,56 +80,19 @@ public final class FramePacketCodec {
             int sequence, int totalFrames, int originalLength, int packedLength,
             boolean compressed, int fileCrc, byte[] packed,
             int payloadOffset, int payloadLength, int visualSeed, String quote) {
-        if (sequence < 0 || totalFrames < 1 || sequence >= totalFrames) {
-            throw new IllegalArgumentException("Invalid frame sequence");
+        if (packed == null || sequence < 0 || totalFrames < 1 || sequence >= totalFrames) {
+            throw new IllegalArgumentException("Invalid frame metadata");
         }
-        if (payloadLength < 0 || payloadLength > PAYLOAD_BYTES_PER_FRAME) {
-            throw new IllegalArgumentException("Invalid frame payload length");
-        }
-        if (payloadOffset < 0 || payloadOffset + payloadLength > packed.length) {
+        if (payloadLength < 0 || payloadLength > PAYLOAD_BYTES_PER_FRAME
+                || payloadOffset < 0 || payloadOffset > packed.length
+                || payloadLength > packed.length - payloadOffset) {
             throw new IllegalArgumentException("Payload range is outside the input");
         }
-
-        byte[] chunk = Arrays.copyOfRange(packed, payloadOffset, payloadOffset + payloadLength);
-        byte[] quoteBytes = normalizeQuote(quote).getBytes(StandardCharsets.UTF_8);
-        byte[] header = new byte[HEADER_BYTES];
-        System.arraycopy(MAGIC, 0, header, 0, MAGIC.length);
-        header[4] = 4;
-        header[5] = (byte) (compressed ? 1 : 0);
-        putInt(header, 6, sequence);
-        putInt(header, 10, totalFrames);
-        putInt(header, 14, originalLength);
-        putInt(header, 18, packedLength);
-        putInt(header, 22, fileCrc);
-        putInt(header, 26, crc32(chunk));
-        putShort(header, 34, payloadLength);
-        putInt(header, 36, visualSeed);
-        header[40] = (byte) quoteBytes.length;
-        System.arraycopy(quoteBytes, 0, header, 41, quoteBytes.length);
-        putInt(header, 30, headerCrc(header));
-
-        int[] symbols = new int[CELL_COUNT];
-        for (int i = 0; i < CELL_COUNT; i++) {
-            symbols[i] = pilotSymbol(i + sequence * 17);
-        }
-        int[] headerNibbles = bytesToNibbles(header);
-        for (int copy = 0; copy < HEADER_REPETITIONS; copy++) {
-            System.arraycopy(headerNibbles, 0, symbols,
-                    PILOT_CELLS + copy * HEADER_SYMBOLS, HEADER_SYMBOLS);
-        }
-
-        byte[] encodedWords = NativeFramePacketCodec.encodeWords(chunk, WORDS_PER_FRAME);
-        for (int nibble = 0; nibble < CODEWORD_SYMBOLS; nibble++) {
-            int byteIndex = nibble / 2;
-            boolean highNibble = (nibble & 1) == 0;
-            int destination = DATA_START + nibble * WORDS_PER_FRAME;
-            for (int word = 0; word < WORDS_PER_FRAME; word++) {
-                int value = encodedWords[word * CODEWORD_BYTES + byteIndex] & 0xFF;
-                symbols[destination + word] = highNibble
-                        ? ((value >>> 4) & 0x0F) : (value & 0x0F);
-            }
-        }
-        return symbols;
+        String normalizedQuote = normalizeQuote(quote);
+        byte[] quoteBytes = normalizedQuote.getBytes(StandardCharsets.UTF_8);
+        return NativeFramePacketCodec.encodeFrame(sequence, totalFrames,
+                originalLength, packedLength, compressed, fileCrc, packed,
+                payloadOffset, payloadLength, visualSeed, quoteBytes);
     }
 
     public static DecodedHeader decodeHeader(int[] symbols) {
@@ -212,11 +175,7 @@ public final class FramePacketCodec {
 
     public static DecodedFrame decodeFrame(int[] symbols) {
         DecodedHeader header = decodeHeader(symbols);
-        byte[] payload = NativeFramePacketCodec.decodeWords(symbols,
-                header.wordsPerFrame, header.dataStart, header.payloadLength);
-        if (crc32(payload) != header.chunkCrc) {
-            throw new IllegalArgumentException("Frame payload checksum failed");
-        }
+        byte[] payload = NativeFramePacketCodec.decodePayload(symbols);
         return new DecodedFrame(header, payload);
     }
 
