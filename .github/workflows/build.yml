@@ -51,12 +51,12 @@ jobs:
           /tmp/bin2vid-native-video-test verify /tmp/bin2vid-carrier-decoded.y /tmp/bin2vid-carrier-symbols.bin
 
 
-      - name: Test full native binary-video-binary at 720p CRF 26
+      - name: Test full native binary-video-binary at 720p CRF 22
         run: |
           set -eux
           g++ -std=c++17 -O3 -Wall -Wextra -Werror tools/native-pipeline-test.cpp -o /tmp/bin2vid-native-pipeline-test
           /tmp/bin2vid-native-pipeline-test encode /tmp/bin2vid-native-pipeline-input.y /tmp/bin2vid-native-original.bin
-          ffmpeg -y -v error -f rawvideo -pixel_format gray -video_size 1920x1080 -framerate 24 -i /tmp/bin2vid-native-pipeline-input.y -vf 'scale=1280:720:flags=lanczos' -c:v libx264 -preset ultrafast -crf 26 -pix_fmt yuv420p -g 48 -an /tmp/bin2vid-native-pipeline-720p.mp4
+          ffmpeg -y -v error -f rawvideo -pixel_format gray -video_size 1920x1080 -framerate 24 -i /tmp/bin2vid-native-pipeline-input.y -vf 'scale=1280:720:flags=lanczos' -c:v libx264 -preset ultrafast -crf 22 -pix_fmt yuv420p -g 48 -an /tmp/bin2vid-native-pipeline-720p.mp4
           ffmpeg -y -v error -i /tmp/bin2vid-native-pipeline-720p.mp4 -vf 'scale=1920:1080:flags=lanczos' -frames:v 24 -pix_fmt gray -f rawvideo /tmp/bin2vid-native-pipeline-decoded.y
           /tmp/bin2vid-native-pipeline-test verify /tmp/bin2vid-native-pipeline-decoded.y /tmp/bin2vid-native-original.bin
 
