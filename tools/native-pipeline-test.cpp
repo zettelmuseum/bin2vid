@@ -1,5 +1,6 @@
 #include "../app/src/main/cpp/carrier_core.h"
 #include "../app/src/main/cpp/packet_codec.h"
+#include "../app/src/main/cpp/artwork_core.h"
 
 #include <array>
 #include <cstdint>
@@ -12,12 +13,14 @@ constexpr int kFrames = 24;
 uint32_t next_random(uint32_t& s) {
     s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s;
 }
-void make_reference(std::vector<uint8_t>& reference) {
-    uint32_t s = 0x13579bdfu;
-    for (int i = 0; i < bin2vid::kWidth * bin2vid::kHeight; ++i) {
-        next_random(s);
-        reference[i] = static_cast<uint8_t>(112 + ((i % bin2vid::kWidth) / 24) % 40
-                + ((i / bin2vid::kWidth) / 18) % 30 + (s % 7));
+void make_reference(std::vector<uint8_t>& reference,
+                    const std::vector<uint32_t>& artwork) {
+    for (size_t i = 0; i < artwork.size(); ++i) {
+        const uint32_t pixel = artwork[i];
+        reference[i] = static_cast<uint8_t>(
+                (77 * ((pixel >> 16) & 255)
+                + 150 * ((pixel >> 8) & 255)
+                + 29 * (pixel & 255)) >> 8);
     }
 }
 bool write_all(FILE* f, const void* data, size_t size) {
@@ -42,8 +45,18 @@ int main(int argc, char** argv) {
 
     constexpr int y_size = kWidth * kHeight;
     constexpr int chroma_size = (kWidth / 2) * (kHeight / 2);
-    std::vector<uint8_t> reference(y_size), frame(y_size + 2 * chroma_size), decoded_y(y_size);
-    make_reference(reference);
+    constexpr uint32_t visual_seed = 0xA13F07C2u;
+    const std::string quote = "Jeder Augenblick ist ein Anfang.";
+    const auto artwork = render_artwork(quote, visual_seed,
+            "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf");
+    std::vector<uint8_t> base_y, remainder, base_u, base_v;
+    artwork_to_yuv(artwork, base_y, remainder, base_u, base_v);
+    std::vector<uint8_t> reference(y_size), frame(y_size + 2 * chroma_size),
+            decoded_y(y_size);
+    make_reference(reference, artwork);
+    std::copy(base_y.begin(), base_y.end(), frame.begin());
+    std::copy(base_u.begin(), base_u.end(), frame.begin() + y_size);
+    std::copy(base_v.begin(), base_v.end(), frame.begin() + y_size + chroma_size);
     std::vector<uint8_t> source(kPacketPayloadBytes * kFrames);
     uint32_t state = 0x6d2b79f5u;
     if (encode) {
@@ -65,14 +78,13 @@ int main(int argc, char** argv) {
             header.original_length = static_cast<int32_t>(source.size());
             header.packed_length = static_cast<int32_t>(source.size());
             header.file_crc = packet_crc32(source.data(), source.size());
-            header.visual_seed = 0xA13F07C2u + static_cast<uint32_t>(sequence);
-            header.quote = "Jeder Augenblick ist ein Anfang.";
+            header.visual_seed = visual_seed;
+            header.quote = quote;
             const size_t offset = static_cast<size_t>(sequence) * kPacketPayloadBytes;
             const auto symbols = encode_packet_frame(header, source,
                     offset, kPacketPayloadBytes);
-            std::copy(reference.begin(), reference.end(), frame.begin());
-            std::fill(frame.begin() + y_size, frame.end(), 128);
-            write_luma(frame.data(), kWidth, 1, reference.data(), symbols.data());
+            std::copy(base_y.begin(), base_y.end(), frame.begin());
+            write_luma(frame.data(), kWidth, 1, base_y.data(), symbols.data());
             if (!write_all(raw, frame.data(), frame.size())) return 2;
         } else {
             if (!read_all(raw, decoded_y.data(), decoded_y.size())) {
