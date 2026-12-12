@@ -39,7 +39,7 @@ public class FramePacketCodecTest extends junit.framework.TestCase {
         }
 
         FramePacketCodec.DecodedFrame decoded = FramePacketCodec.decodeFrame(symbols);
-        assertArrayEquals(source, decoded.payload);
+        assertTrue(Arrays.equals(source, decoded.payload));
     }
 
     public void testPartialFinalFrameKeepsExactLength() throws Exception {
@@ -50,7 +50,7 @@ public class FramePacketCodecTest extends junit.framework.TestCase {
 
         FramePacketCodec.DecodedFrame decoded = FramePacketCodec.decodeFrame(symbols);
         assertEquals(57, decoded.payload.length);
-        assertArrayEquals(source, decoded.payload);
+        assertTrue(Arrays.equals(source, decoded.payload));
     }
 
     public void testHeaderRecoversOneDamagedCopy() throws Exception {
@@ -60,7 +60,7 @@ public class FramePacketCodecTest extends junit.framework.TestCase {
         symbols[FramePacketCodec.PILOT_CELLS + 8] ^= 7;
 
         FramePacketCodec.DecodedFrame decoded = FramePacketCodec.decodeFrame(symbols);
-        assertArrayEquals(source, decoded.payload);
+        assertTrue(Arrays.equals(source, decoded.payload));
     }
 
     public void testBadHeaderIsRejected() {
@@ -86,7 +86,7 @@ public class FramePacketCodecTest extends junit.framework.TestCase {
         FramePacketCodec.DecodedFrame decoded = FramePacketCodec.decodeFrame(symbols);
         assertEquals(2, decoded.formatVersion);
         assertEquals(FramePacketCodec.V2_PAYLOAD_BYTES_PER_FRAME, decoded.payloadCapacity);
-        assertArrayEquals(source, decoded.payload);
+        assertTrue(Arrays.equals(source, decoded.payload));
     }
 
     public void testQuoteAndArtworkSeedSurviveHeaderRoundTrip() {
