@@ -11,8 +11,8 @@ import java.util.Arrays;
 import java.util.zip.CRC32;
 
 public final class FramePacketCodec {
-    public static final int GRID_WIDTH = 128;
-    public static final int GRID_HEIGHT = 72;
+    public static final int GRID_WIDTH = 160;
+    public static final int GRID_HEIGHT = 90;
     public static final int CELL_COUNT = GRID_WIDTH * GRID_HEIGHT;
     public static final int HEADER_BYTES = 113;
     public static final int LEGACY_HEADER_BYTES = 36;
@@ -27,7 +27,7 @@ public final class FramePacketCodec {
     public static final int DATA_BYTES_PER_WORD = 223;
     public static final int PARITY_BYTES = 32;
     public static final int CODEWORD_BYTES = DATA_BYTES_PER_WORD + PARITY_BYTES;
-    public static final int WORDS_PER_FRAME = 16;
+    public static final int WORDS_PER_FRAME = 26;
     public static final int V3_WORDS_PER_FRAME = 15;
     public static final int V2_WORDS_PER_FRAME = 17;
     public static final int CODEWORD_SYMBOLS = CODEWORD_BYTES * 2;
@@ -40,7 +40,7 @@ public final class FramePacketCodec {
     public static final int VIDEO_WIDTH = 1920;
     public static final int VIDEO_HEIGHT = 1080;
     public static final int FRAME_RATE = 24;
-    public static final int TILE_SIZE = 15;
+    public static final int TILE_SIZE = 12;
     public static final int GRID_TOP = 0;
     public static final int MAX_QUOTE_BYTES = 72;
     public static final int BOOTSTRAP_CELLS = DATA_START;
