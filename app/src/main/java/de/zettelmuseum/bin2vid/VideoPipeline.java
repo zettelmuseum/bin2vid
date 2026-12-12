@@ -34,7 +34,7 @@ public final class VideoPipeline {
     }
 
     private static final String MIME = "video/avc";
-    private static final int BIT_RATE = 900_000;
+    private static final int BIT_RATE = 6_000_000;
     private static final int MAX_INPUT_BYTES = 64 * 1024 * 1024;
     private static final int MAX_PACKED_BYTES = MAX_INPUT_BYTES + 1024 * 1024;
     private static final int TIMEOUT_US = 10_000;
@@ -58,7 +58,6 @@ public final class VideoPipeline {
         int totalFrames = Math.max(1,
                 (packed.bytes.length + FramePacketCodec.PAYLOAD_BYTES_PER_FRAME - 1)
                         / FramePacketCodec.PAYLOAD_BYTES_PER_FRAME);
-        long totalVideoFrames = (long) totalFrames * FramePacketCodec.UNIQUE_FRAME_COPIES;
         notify(listener, 4, packed.compressed
                 ? "Datei komprimiert; MP4 wird erzeugt …"
                 : "Datei ist bereits kompakt; MP4 wird erzeugt …");
