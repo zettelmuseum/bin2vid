@@ -183,3 +183,20 @@ Pristine decode had zero errors for all three steps. Nevertheless, every H.264 r
 **Decision:** reject this 24x24 multi-coefficient DCT-QIM design as well. The 172,800 bytes/s figure is a raw theoretical ceiling, not usable throughput. No FEC can reasonably rescue error rates in the 29–43% range.
 
 The current family of independent local-block QIM methods has now failed the H.264 acceptance profiles. The next direction should stop treating each local coefficient as an independent bit. Investigate robust global or overlapping spread-spectrum symbols, with pilot-assisted scale/rotation/phase estimation and a detector that correlates over larger areas. Before optimizing raw rate, prove a low uncoded error rate across actual multi-frame transcodes. 
+
+
+## Overlapping 48px DCT-QIM probe (2026-12-12)
+
+The CI run completed, but this experiment is **invalid at its own pristine baseline** and is rejected. It uses 48x48 patches at 24px stride (50% overlap), 16 bits per patch, for a nominal raw ceiling of 166,848 bytes/s. However, the encoder blends independently modified patch deltas with a Hann window, while the decoder performs independent unweighted DCT measurements on the resulting overlapping image. The patch constraints interfere with one another.
+
+| QIM step | Pristine BER | H.264 1080p 2 Mbit/s | H.264 720p 900 kbit/s | VP9 1080p 2 Mbit/s |
+|---|---:|---:|---:|---:|
+| 24 | 48.21% | 49.13% | 49.96% | 48.94% |
+| 36 | 48.10% | 49.06% | 50.05% | 48.64% |
+| 48 | 48.12% | 48.81% | 49.76% | 48.56% |
+
+Because the pristine decoder already fails at approximately random-guess level, these transcode numbers say nothing meaningful about codec robustness. The nominal 166,848 bytes/s is only a count of attempted raw bits and is not usable capacity.
+
+**Decision:** do not tune the QIM step or add FEC to this implementation. The overlap-add encoder and independent patch decoder are mathematically inconsistent. A future overlapping design would need a jointly optimized embedding objective and a matched analysis/synthesis pair, then must pass a zero-error pristine golden-vector test before any codec test is considered. This probe is retained only as a failed experiment.
+
+The next experiments must enforce a strict staged gate: (1) pristine exact decode, (2) controlled geometric transforms, (3) codec transcodes, (4) FEC and file round-trip. No expensive transcode sweep should run if stage 1 fails.
