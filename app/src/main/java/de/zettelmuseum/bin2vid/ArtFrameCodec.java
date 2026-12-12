@@ -4,8 +4,6 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.RectF;
 
 import java.util.Arrays;
 
@@ -47,24 +45,6 @@ public final class ArtFrameCodec {
                     paint);
         }
 
-        // Very restrained flowing lines make the mosaic read as generative art.
-        // The reference strip is calibrated from the same rendered pixels.
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(5.5f);
-        paint.setColor(0x18FFFFFF);
-        Path path = new Path();
-        path.moveTo(-40, 390);
-        path.cubicTo(180, 90, 330, 650, 590, 270);
-        path.cubicTo(760, 30, 900, 520, 1030, 180);
-        canvas.drawPath(path, paint);
-
-        paint.setStrokeWidth(3.0f);
-        paint.setColor(0x160D1425);
-        Path second = new Path();
-        second.moveTo(-30, 150);
-        second.cubicTo(260, 440, 470, -80, 740, 330);
-        second.cubicTo(850, 500, 930, 360, 1010, 440);
-        canvas.drawPath(second, paint);
         return bitmap;
     }
 
