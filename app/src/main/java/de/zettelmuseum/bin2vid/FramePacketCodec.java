@@ -118,16 +118,15 @@ public final class FramePacketCodec {
             encodedWords[word] = codeword;
         }
 
-        // Interleave symbols from all codewords to distribute spatial damage.
+        // Interleave symbols from all codewords without per-symbol temporary arrays.
         for (int nibble = 0; nibble < CODEWORD_SYMBOLS; nibble++) {
-            int[] wordNibbles = new int[WORDS_PER_FRAME];
+            int byteIndex = nibble / 2;
+            boolean highNibble = (nibble & 1) == 0;
+            int destination = DATA_START + nibble * WORDS_PER_FRAME;
             for (int word = 0; word < WORDS_PER_FRAME; word++) {
-                int value = encodedWords[word][nibble / 2];
-                wordNibbles[word] = ((nibble & 1) == 0)
+                int value = encodedWords[word][byteIndex];
+                symbols[destination + word] = highNibble
                         ? ((value >>> 4) & 0x0F) : (value & 0x0F);
-            }
-            for (int word = 0; word < WORDS_PER_FRAME; word++) {
-                symbols[DATA_START + nibble * WORDS_PER_FRAME + word] = wordNibbles[word];
             }
         }
         return symbols;
