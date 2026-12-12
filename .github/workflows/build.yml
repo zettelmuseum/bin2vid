@@ -129,7 +129,7 @@ jobs:
 
 
       - name: Build ARM64 APK for the Poco M5
-        run: /tmp/gradle-8.9/bin/gradle --no-daemon --stacktrace :app:assembleDebug
+        run: /tmp/gradle-8.9/bin/gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Delete previous APK artifacts
         uses: actions/github-script@v7
