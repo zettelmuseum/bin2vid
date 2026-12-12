@@ -22,6 +22,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
   carrier-probe:
@@ -54,6 +55,25 @@ jobs:
         run: python3 tools/v5_aesthetic_carrier_probe.py
       - name: Generate artwork and quote gallery
         run: python3 tools/v5_artwork_gallery.py --out v5-art-gallery
+      - name: Delete previous v5 probe artifacts
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const artifacts = await github.paginate(
+              github.rest.actions.listArtifactsForRepo,
+              { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }
+            );
+            for (const artifact of artifacts) {
+              if (artifact.name.startsWith("bin2vid-v5-")) {
+                await github.rest.actions.deleteArtifact({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  artifact_id: artifact.id
+                });
+              }
+            }
+
       - name: Upload measurements
         if: always()
         uses: actions/upload-artifact@v4
