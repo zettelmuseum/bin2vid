@@ -118,4 +118,6 @@ def main():
         results["profiles"][name]={"bit_errors":int(np.count_nonzero(got!=bits.reshape(-1))),**recover(got,rs,code)}
     (out/"results.json").write_text(json.dumps(results,indent=2)+"\n")
     print(json.dumps(results,indent=2))
+    failed=[name for name,data in results["profiles"].items() if not data["payload_match"]]
+    if failed: raise SystemExit("Exact RS payload recovery failed for profiles: "+", ".join(failed))
 if __name__=="__main__":main()
