@@ -15,7 +15,7 @@ Offline Android app that stores a binary file inside an H.264 MP4 and reconstruc
 
 ## Encoding performance
 
-The quote artwork and YUV planes are prepared once per video, not once per frame. The old pipeline created a full RGB bitmap and converted the image to YUV repeatedly, including an identical duplicate frame. The new path writes the luma base in bulk and adds the phase carrier directly to the encoder's YUV input image. Per-symbol temporary arrays have also been removed.
+The quote artwork and YUV planes are prepared once per video, not once per frame. The per-frame pixel loop is implemented in an ARM64 native C++ library (JNI), compiled with -O3 and ARM NEON-capable toolchain settings. It writes the luma carrier and chroma planes directly into MediaCodec's direct YUV buffers; no Java ByteBuffer.put() call is made per pixel. Reed–Solomon packet construction and Android MediaCodec orchestration remain in Java. This removes the main Java-side pixel-loop bottleneck. Actual frame time still depends on the phone and must be measured on-device.
 
 The v4 format omits the duplicate data frame. This trades the ability to replace a completely dropped frame with its duplicate for a larger data payload per encoded frame. Reed–Solomon still corrects up to 16 erroneous bytes in each codeword. The nominal payload rate is about 88% higher than the earlier v2 configuration. Actual wall-clock encoding speed depends on the phone's hardware encoder and must still be measured on-device.
 
