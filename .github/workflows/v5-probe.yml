@@ -9,6 +9,7 @@ on:
       - "tools/v5_tile12_multiframe_probe.py"
       - "tools/v5_tile12_multiframe_v2.py"
       - "tools/v5_tile12_multiframe_v3.py"
+      - "tools/v5_tile12_multiframe_v4.py"
       - "tools/v5_artwork_gallery.py"
       - ".github/workflows/v5-probe.yml"
   push:
@@ -48,6 +49,8 @@ jobs:
         run: python3 tools/v5_tile12_multiframe_v2.py
       - name: Run lossless-master temporal prediction diagnostics
         run: python3 tools/v5_tile12_multiframe_v3.py
+      - name: Run 48-frame bitrate threshold diagnostics
+        run: python3 tools/v5_tile12_multiframe_v4.py
       - name: Generate artwork and quote gallery
         run: python3 tools/v5_artwork_gallery.py --out v5-art-gallery
       - name: Upload measurements
@@ -60,6 +63,7 @@ jobs:
             v5-tile12-multiframe/
             v5-tile12-multiframe-v2/
             v5-tile12-multiframe-v3/
+            v5-tile12-multiframe-v4/
             v5-art-gallery/
           if-no-files-found: error
           retention-days: 3
