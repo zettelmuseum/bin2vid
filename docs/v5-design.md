@@ -116,3 +116,14 @@ This is a clear improvement over amplitude 18 (167 and 1,018 errors in the two 7
 Visual inspection of `carrier-master.png` confirms that the current per-cell carrier is plainly visible as a regular dotted texture. That fails the visual requirement. Amplitude 24 also increases luma modulation and may reduce headroom on other backgrounds. It is not suitable to merge into the app.
 
 **Decision:** keep this as a measurement harness only. Do not treat 139 KB/s as achieved throughput. The next candidate needs a carrier whose energy is spread across larger spatial regions (with distributed pilot/reference recovery), and a genuinely multi-frame test clip with seeded palettes, quote overlay, dropped frames and independent decode. Until then, the current 8-PSK-per-cell design is not accepted.
+
+
+## Visual stress gallery: seeded artwork and quote overlay (2026-12-12)
+
+Added `tools/v5_artwork_gallery.py` and a CI artifact containing four different palettes/compositions and large two-line quotes. The existing amplitude-24 carrier was applied over the entire RGB artwork, including the quote region.
+
+**Visual result: failed.** The 15x15-cell carrier remains plainly visible as a regular dotted matrix across both artwork and lettering. Richer backgrounds do not camouflage it. This confirms that simply decorating the background is not a solution; the carrier itself must change.
+
+Gallery artifact: GitHub Actions run 10, artifact `bin2vid-v5-carrier-probe` (3-day retention). The images are diagnostic samples, not app output.
+
+**Next direction:** stop using independently decoded 15x15 spatial cells. Investigate a non-grid global transform / spread-spectrum carrier with spatially distributed synchronization, and measure its rate/error trade-off before any app integration. The decoder must not depend on a separately supplied clean reference image. No throughput claim is made from this gallery.
