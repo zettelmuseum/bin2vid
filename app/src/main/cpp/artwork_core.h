@@ -102,7 +102,7 @@ inline void art_blit_glyph(std::vector<uint32_t>& pixels, int x, int baseline,
                            uint32_t cp, const stbtt_fontinfo& font, float scale,
                            int red, int green, int blue, int alpha) {
     int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-    stbtt_GetCodepointBitmapBox(&font, scale, scale, static_cast<int>(cp),
+    stbtt_GetCodepointBitmapBox(&font, static_cast<int>(cp), scale, scale,
             &x0, &y0, &x1, &y1);
     const int w = x1 - x0, h = y1 - y0;
     if (w <= 0 || h <= 0 || w > 500 || h > 500) return;
