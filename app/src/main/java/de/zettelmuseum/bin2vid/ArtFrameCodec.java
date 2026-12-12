@@ -112,7 +112,7 @@ public final class ArtFrameCodec {
         return new YuvBase(yPlane, yRemainder, uPlane, vPlane);
     }
 
-    /** Writes the phase carrier over every tile, including the pixels beneath the quote glyphs. */
+    /** Writes the complete frame through the native ARM-optimized pixel loop. */
     public static void writeToImage(int[] symbols, YuvBase base, Image image)
             throws IOException {
         if (symbols == null || symbols.length != FramePacketCodec.CELL_COUNT) {
@@ -122,55 +122,7 @@ public final class ArtFrameCodec {
                 || image.getWidth() != WIDTH || image.getHeight() != HEIGHT) {
             throw new IOException("Der Video-Encoder liefert kein passendes YUV-Bild.");
         }
-        Image.Plane[] planes = image.getPlanes();
-        if (planes.length < 3) {
-            throw new IOException("Der Video-Encoder liefert keine drei YUV-Ebenen.");
-        }
-
-        ByteBuffer yBuffer = planes[0].getBuffer();
-        int yBase = yBuffer.position();
-        int yRowStride = planes[0].getRowStride();
-        int yPixelStride = planes[0].getPixelStride();
-
-        if (yPixelStride == 1) {
-            ByteBuffer output = yBuffer.duplicate();
-            for (int y = 0; y < HEIGHT; y++) {
-                output.position(yBase + y * yRowStride);
-                output.put(base.y, y * WIDTH, WIDTH);
-            }
-        } else {
-            for (int y = 0; y < HEIGHT; y++) {
-                int targetRow = yBase + y * yRowStride;
-                int sourceRow = y * WIDTH;
-                for (int x = 0; x < WIDTH; x++) {
-                    yBuffer.put(targetRow + x * yPixelStride, base.y[sourceRow + x]);
-                }
-            }
-        }
-
-        for (int cell = 0; cell < FramePacketCodec.CELL_COUNT; cell++) {
-            int symbol = symbols[cell] & 0x0F;
-            int phaseX = (gray(symbol & 3) + basePhaseX(cell)) & 3;
-            int phaseY = (gray((symbol >>> 2) & 3) + basePhaseY(cell)) & 3;
-            int[][] pattern = DELTA[phaseX][phaseY];
-            int tileX = (cell % FramePacketCodec.GRID_WIDTH) * TILE;
-            int tileY = (cell / FramePacketCodec.GRID_WIDTH) * TILE;
-
-            for (int y = 0; y < TILE; y++) {
-                int sourceRow = (tileY + y) * WIDTH + tileX;
-                int targetRow = yBase + (tileY + y) * yRowStride + tileX * yPixelStride;
-                for (int x = 0; x < TILE; x++) {
-                    int source = sourceRow + x;
-                    int remainder = base.remainder[source] & 0xFF;
-                    int value = (base.y[source] & 0xFF)
-                            + ((remainder + 220 * pattern[y][x]) >> 8);
-                    yBuffer.put(targetRow + x * yPixelStride, (byte) clamp(value));
-                }
-            }
-        }
-
-        copyPlane(planes[1], base.u, WIDTH / 2, HEIGHT / 2);
-        copyPlane(planes[2], base.v, WIDTH / 2, HEIGHT / 2);
+        NativeFrameWriter.write(image, base.y, base.remainder, base.u, base.v, symbols);
     }
 
     /** Samples only the header region against its invariant background; used to learn quote and seed. */
@@ -416,28 +368,6 @@ public final class ArtFrameCodec {
         paint.setColor(0x147D5F68);
         canvas.drawCircle(WIDTH * 0.78f, HEIGHT * 0.52f, 190, paint);
         return bitmap;
-    }
-
-    private static void copyPlane(Image.Plane plane, byte[] source, int width, int height) {
-        ByteBuffer buffer = plane.getBuffer();
-        int base = buffer.position();
-        int rowStride = plane.getRowStride();
-        int pixelStride = plane.getPixelStride();
-        if (pixelStride == 1) {
-            ByteBuffer output = buffer.duplicate();
-            for (int y = 0; y < height; y++) {
-                output.position(base + y * rowStride);
-                output.put(source, y * width, width);
-            }
-        } else {
-            for (int y = 0; y < height; y++) {
-                int targetRow = base + y * rowStride;
-                int sourceRow = y * width;
-                for (int x = 0; x < width; x++) {
-                    buffer.put(targetRow + x * pixelStride, source[sourceRow + x]);
-                }
-            }
-        }
     }
 
     private static int gray(int binary) {
