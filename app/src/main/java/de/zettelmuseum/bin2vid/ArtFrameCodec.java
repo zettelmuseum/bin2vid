@@ -164,6 +164,18 @@ public final class ArtFrameCodec {
         }
     }
 
+    /** Samples an 8-bit luma frame decoded by FFmpeg without creating a Bitmap. */
+    public static int[] sampleBootstrapGray(byte[] gray) {
+        return NativeFrameReader.sampleGray(gray, bootstrapPixels(),
+                FramePacketCodec.BOOTSTRAP_CELLS);
+    }
+
+    /** Samples a full luma frame against the exact quote/artwork reference. */
+    public static int[] sampleGray(byte[] gray, String quote, int visualSeed) {
+        return NativeFrameReader.sampleGray(gray, seededReferencePixels(quote, visualSeed),
+                FramePacketCodec.CELL_COUNT);
+    }
+
     /** Samples an RGB24 frame decoded by FFmpeg without creating an Android Bitmap. */
     public static int[] sampleBootstrapRgb(byte[] rgb) {
         return NativeFrameReader.sampleRgb(rgb, bootstrapPixels(),
