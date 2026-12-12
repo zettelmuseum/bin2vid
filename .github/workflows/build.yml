@@ -55,7 +55,8 @@ jobs:
           g++ -std=c++17 -O3 -Wall -Wextra -Werror tools/native-carrier-video-test.cpp -o /tmp/bin2vid-native-video-test
           /tmp/bin2vid-native-video-test encode /tmp/bin2vid-carrier-input.yuv /tmp/bin2vid-carrier-symbols.bin
           ffmpeg -y -v error -f rawvideo -pixel_format yuv420p -video_size 1920x1080 -framerate 24 -i /tmp/bin2vid-carrier-input.yuv -vf 'scale=1280:720:flags=lanczos' -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p -g 48 -an /tmp/bin2vid-carrier-720p.mp4
-          ffmpeg -y -v error -i /tmp/bin2vid-carrier-720p.mp4 -vf 'scale=1920:1080:flags=lanczos' -frames:v 24 -pix_fmt gray -f rawvideo /tmp/bin2vid-carrier-decoded.y
+          ffmpeg -y -v error -i /tmp/bin2vid-carrier-720p.mp4 -vf 'scale=1920:1080:flags=lanczos' -fps_mode passthrough -vsync 0 -frames:v 24 -pix_fmt gray -f rawvideo /tmp/bin2vid-carrier-decoded.y
+          test "$(stat -c %s /tmp/bin2vid-carrier-decoded.y)" -eq "$((24 * 1920 * 1080))"
           /tmp/bin2vid-native-video-test verify /tmp/bin2vid-carrier-decoded.y /tmp/bin2vid-carrier-symbols.bin
 
 
