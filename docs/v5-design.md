@@ -200,3 +200,18 @@ Because the pristine decoder already fails at approximately random-guess level, 
 **Decision:** do not tune the QIM step or add FEC to this implementation. The overlap-add encoder and independent patch decoder are mathematically inconsistent. A future overlapping design would need a jointly optimized embedding objective and a matched analysis/synthesis pair, then must pass a zero-error pristine golden-vector test before any codec test is considered. This probe is retained only as a failed experiment.
 
 The next experiments must enforce a strict staged gate: (1) pristine exact decode, (2) controlled geometric transforms, (3) codec transcodes, (4) FEC and file round-trip. No expensive transcode sweep should run if stage 1 fails.
+
+
+## Global Fourier QIM probe (2026-12-12)
+
+A whole-frame Fourier-domain QIM experiment was added. It embeds one bit into each selected real Fourier coefficient while updating its conjugate partner, so the inverse transform remains real and the coefficient constraints do not overlap. The decoder uses only the received frame; no clean reference image is supplied. The probe uses 60,000 coefficient pairs (180,000 raw bytes/s at 24 fps), with three quantization steps.
+
+All three pristine images decoded with zero bit errors. However, the codec results failed decisively:
+
+| Step | H.264 1080p 2 Mbit/s | H.264 720p 900 kbit/s | VP9 1080p 2 Mbit/s |
+|---:|---:|---:|---:|
+| 12,000 | 49.76% | 50.03% | 49.80% |
+| 18,000 | 49.66% | 50.03% | 47.63% |
+| 24,000 | 49.36% | 50.04% | 29.70% |
+
+These error rates are at or near random and are not recoverable by a practical FEC scheme. The candidate is rejected. Its 180,000 bytes/s is raw theoretical capacity only and does not approach the 100,000 bytes/s recovered-payload requirement. The test did prove pristine mathematical round-trip, but not codec survival. The next design must explicitly account for codec quantization and resampling, and must still reserve enough margin to deliver at least 100,000 application bytes/s after FEC and framing.
