@@ -1,4 +1,5 @@
 #include "../app/src/main/cpp/artwork_core.h"
+#include "../app/src/main/cpp/carrier_core.h"
 
 #include <cstdint>
 #include <cstdio>
