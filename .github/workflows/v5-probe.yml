@@ -8,6 +8,7 @@ on:
       - "tools/v5_artwork_gallery.py"
       - "tools/v5_dct_qim_probe.py"
       - "tools/v5_dct8_probe.py"
+      - "tools/v5_macrotile_probe.py"
       - ".github/workflows/v5-probe.yml"
   workflow_dispatch:
 
@@ -34,6 +35,9 @@ jobs:
       - name: Run 8x8 multi-coefficient DCT-QIM sweep
         run: |
           python3 tools/v5_dct8_probe.py --out v5-dct8-probe
+      - name: Run scale-aware macro-tile DCT probe
+        run: |
+          python3 tools/v5_macrotile_probe.py --out v5-macrotile-probe
       - name: Generate artwork and quote gallery
         run: |
           python3 tools/v5_artwork_gallery.py --out v5-art-gallery
@@ -46,5 +50,6 @@ jobs:
             v5-art-gallery/
             v5-dct-probe/
             v5-dct8-probe/
+            v5-macrotile-probe/
           if-no-files-found: error
           retention-days: 3
