@@ -105,19 +105,10 @@ jobs:
             rm /tmp/gradle-8.9.zip
           fi
 
-      - name: Cache static Android FFmpeg archive
-        uses: actions/cache@v4
-        with:
-          path: /tmp/bin2vid-ffmpeg.zip
-          key: bin2vid-ffmpeg-arm64-4b357c06909ba721dd35d45536ba21cd650f9cf7-v1
-
-      - name: Download and package static Android FFmpeg
+      - name: Reassemble and verify pinned static Android FFmpeg
         run: |
           set -eux
-          if [ ! -s /tmp/bin2vid-ffmpeg.zip ]; then
-            curl --fail --location --retry 3 https://raw.githubusercontent.com/zettelmuseum/test/main/ffmpeg.zip -o /tmp/bin2vid-ffmpeg.zip
-          fi
-          # Pin the exact Git blob from zettelmuseum/test, not just the URL.
+          cat tools/ffmpeg-parts/part-* > /tmp/bin2vid-ffmpeg.zip
           test "$(git hash-object /tmp/bin2vid-ffmpeg.zip)" = "4b357c06909ba721dd35d45536ba21cd650f9cf7"
           rm -rf /tmp/bin2vid-ffmpeg
           mkdir -p /tmp/bin2vid-ffmpeg
