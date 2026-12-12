@@ -198,7 +198,8 @@ Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSample(
             for (int col = 0; col < kTile; ++col) {
                 uint32_t actual;
                 std::memcpy(&actual, observed + offset + col * 4, sizeof(actual));
-                const uint32_t expected = static_cast<uint32_t>(reference[offset + col]);
+                const int reference_index = (origin_y + row) * kWidth + origin_x + col;
+                const uint32_t expected = static_cast<uint32_t>(reference[reference_index]);
                 const int actual_y = (77 * ((actual >> 16) & 255)
                         + 150 * ((actual >> 8) & 255) + 29 * (actual & 255)) >> 8;
                 const int expected_y = (77 * ((expected >> 16) & 255)
