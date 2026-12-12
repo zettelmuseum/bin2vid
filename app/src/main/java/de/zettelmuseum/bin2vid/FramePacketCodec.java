@@ -134,10 +134,6 @@ public final class FramePacketCodec {
 
         byte[] header = new byte[HEADER_BYTES];
         for (int nibble = 0; nibble < HEADER_SYMBOLS; nibble++) {
-            int votes = 0;
-            for (int copy = 0; copy < HEADER_REPETITIONS; copy++) {
-                votes += symbols[PILOT_CELLS + copy * HEADER_SYMBOLS + nibble] & 0x0F;
-            }
             int majority = 0;
             for (int bit = 0; bit < 4; bit++) {
                 int ones = 0;
@@ -147,10 +143,6 @@ public final class FramePacketCodec {
                 if (ones >= 2) {
                     majority |= (1 << bit);
                 }
-            }
-            // Keep the vote variable used above as a simple sanity check for malformed values.
-            if (votes < 0) {
-                throw new IllegalArgumentException("Invalid header votes");
             }
             int byteIndex = nibble / 2;
             if ((nibble & 1) == 0) {
