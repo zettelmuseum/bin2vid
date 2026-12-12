@@ -139,6 +139,25 @@ jobs:
       - name: Build ARM64 APK for the Poco M5
         run: /tmp/gradle-8.9/bin/gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
 
+      - name: Verify APK contents and 16 KiB native alignment
+        run: |
+          set -eux
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          ZIPALIGN="$ANDROID_HOME/build-tools/35.0.0/zipalign"
+          "$ZIPALIGN" -c -P 16 4 "$APK"
+          rm -rf /tmp/bin2vid-apk-check
+          mkdir -p /tmp/bin2vid-apk-check
+          unzip -oq "$APK" 'lib/arm64-v8a/*.so' -d /tmp/bin2vid-apk-check
+          test -f /tmp/bin2vid-apk-check/lib/arm64-v8a/libbin2vid.so
+          test -f /tmp/bin2vid-apk-check/lib/arm64-v8a/libffmpeg.so
+          for LIB in /tmp/bin2vid-apk-check/lib/arm64-v8a/*.so; do
+            mapfile -t LOAD_ALIGNMENTS < <(readelf -lW "$LIB" | awk '$1 == "LOAD" { print $NF }')
+            test "${#LOAD_ALIGNMENTS[@]}" -gt 0
+            for ALIGNMENT in "${LOAD_ALIGNMENTS[@]}"; do
+              test "$((ALIGNMENT))" -ge 16384
+            done
+          done
+
       - name: Delete previous APK artifacts
         uses: actions/github-script@v7
         with:
@@ -161,6 +180,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: bin2vid-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error
           retention-days: 3
