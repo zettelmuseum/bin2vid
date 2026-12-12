@@ -1,28 +1,29 @@
 # Bin2Vid
 
-Offline Android app that turns a binary file into an abstract-art MP4 and reconstructs it from the MP4.
+Offline Android app that stores a binary file inside a full-HD abstract-art MP4 and reconstructs it from the video.
 
-## Current format
+## Format v2
 
-- 960 × 540 H.264 video, 24 fps, no audio.
-- 48 × 27 colour-cell grid. Each cell represents a four-bit symbol.
-- Two interleaved Reed–Solomon RS(255,223) codewords per frame (32 parity bytes per codeword).
-- 446 bytes of packed file data per unique frame, repeated twice to tolerate ordinary frame-rate conversion and isolated dropped frames.
-- Frame/header/file CRCs, plus optional DEFLATE compression when it actually saves space.
-- Each frame calibrates its 16-colour palette from a known reference strip, making decoding less sensitive to ordinary colour shifts.
+- 1920 × 1080 H.264 at 24 fps.
+- Continuous procedural abstract artwork: broad colour gradients, soft organic shapes and flowing strokes. No visible cell borders, barcode, QR pattern or data labels are drawn.
+- A 120 × 67 array of 16-pixel image patches; each patch carries four bits through two orthogonal luminance-phase components. The phases are superimposed as a fine, low-amplitude texture on the generated artwork.
+- 15 Reed–Solomon RS(255,223) codewords per frame (32 parity bytes per codeword), interleaved spatially.
+- 36-byte frame header repeated three times; frame and file CRCs.
+- 3,345 bytes of packed file data per unique frame, with each frame stored twice at 24 fps. Nominal throughput is about 40 KiB/s before optional DEFLATE savings.
+- The decoder recreates the artwork reference and correlates each patch against its two phase carriers. It does not depend on a visible colour palette or hard grid lines.
 
-The video is deliberately a colourful geometric composition rather than a readable barcode. All work happens locally; the app asks the user to choose input and output documents through Android's Storage Access Framework.
+The app works offline and uses Android's Storage Access Framework for input and output. It includes no network permission.
 
-## Important limits
+## Recompression limits
 
-No pixel-based scheme can promise recovery after arbitrary video processing. The format is designed to tolerate ordinary H.264 re-encoding, bitrate changes, moderate scaling and small colour shifts. Cropping, rotation, aspect-ratio changes, strong filters, frame-rate conversion that removes both copies of a frame, or very low-quality encoding can destroy data. Keep the entire picture and do not trim the video. Always test a recompressed copy before relying on it.
+The design uses luminance rather than chroma to reduce damage from 4:2:0 video encoding. Phase spread over 16 × 16 pixel patches, repeated frames, interleaving and Reed–Solomon parity provide resilience against ordinary H.264 re-encoding and some isolated frame loss.
 
-The error-correction layer corrects up to 16 erroneous bytes in each RS codeword. It does not repair missing whole frames; duplicate frames are used for that case. The decoder verifies every recovered frame and the final file CRC, and refuses to silently output a corrupted file.
+This is not a guarantee against arbitrary editing. Resizing, cropping, rotation, aspect-ratio changes, strong filtering, aggressive denoising, frame interpolation or very low output bitrates can exceed the correction budget. Always run a decode test on the recompressed MP4 before relying on it. If the file CRC does not match, the app refuses to write a partial or silently corrupted output.
 
 ## Build
 
-GitHub Actions builds a debug APK and runs JVM tests on pushes and pull requests. The app uses Android's built-in MediaCodec/MediaMuxer APIs and ZXing's small Reed–Solomon implementation; no native libraries, network access, or runtime permissions are required.
+GitHub Actions runs JVM tests and builds a debug APK on pushes and pull requests. The app uses Android MediaCodec/MediaMuxer and ZXing's Reed–Solomon implementation. No native libraries, Termux, internet access or broad storage permissions are required.
 
-## Capacity
+## Capacity and size
 
-The nominal payload is 446 bytes per unique frame (before compression). With two identical copies at 24 fps, that is about 5.2 KiB/s of source data, or about 5.2 MB per 1,000 seconds. Actual MP4 size depends heavily on the encoder and the visual complexity of the generated frames. This is a deliberate capacity/reliability trade-off: much higher payload density would require smaller visual cells or more finely separated colours, both of which are more fragile after re-encoding.
+Nominal input throughput is about 3,345 bytes × 12 unique frames/second = 40,140 bytes/second (about 39.2 KiB/s) before DEFLATE. The video itself is encoded at a 6 Mbit/s target bitrate; actual MP4 size depends on the device encoder and scene complexity. This intentionally favours a recovery margin over maximum density. A 1 MiB source therefore takes roughly 27 seconds of video before compression savings.
