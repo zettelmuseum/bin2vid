@@ -20,6 +20,17 @@ int main() {
     stbtt_fontinfo font_info{};
     const bool font_ok = bin2vid::art_load_font(font, font_bytes, font_info);
     std::printf("font loaded=%d bytes=%zu\\n", font_ok ? 1 : 0, font_bytes.size());
+    const float font_scale = stbtt_ScaleForPixelHeight(&font_info, 100.0f);
+    int gx0 = 0, gy0 = 0, gx1 = 0, gy1 = 0;
+    stbtt_GetCodepointBitmapBox(&font_info, font_scale, font_scale, 'A',
+            &gx0, &gy0, &gx1, &gy1);
+    const int gw = gx1 - gx0, gh = gy1 - gy0;
+    std::vector<unsigned char> glyph(static_cast<size_t>(gw) * gh);
+    stbtt_MakeCodepointBitmap(&font_info, glyph.data(), gw, gh, gw,
+            font_scale, font_scale, 'A');
+    size_t ink = 0;
+    for (unsigned char value : glyph) ink += value;
+    std::printf("glyph A: %dx%d ink=%zu scale=%f\\n", gw, gh, ink, font_scale);
     const auto first = bin2vid::render_artwork(
             "Jeder Augenblick ist ein Anfang.", 0x12345678u, font);
     const auto same = bin2vid::render_artwork(
