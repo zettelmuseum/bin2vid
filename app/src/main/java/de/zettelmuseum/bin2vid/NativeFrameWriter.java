@@ -27,9 +27,9 @@ final class NativeFrameWriter {
         if (!yBuffer.isDirect() || !uBuffer.isDirect() || !vBuffer.isDirect()) {
             throw new IOException("Der Video-Encoder liefert keine direkt adressierbaren YUV-Puffer.");
         }
-        nativeWrite(yBuffer, yBuffer.position(), y.rowStride(), y.pixelStride(),
-                uBuffer, uBuffer.position(), u.rowStride(), u.pixelStride(),
-                vBuffer, vBuffer.position(), v.rowStride(), v.pixelStride(),
+        nativeWrite(yBuffer, yBuffer.position(), y.getRowStride(), y.getPixelStride(),
+                uBuffer, uBuffer.position(), u.getRowStride(), u.getPixelStride(),
+                vBuffer, vBuffer.position(), v.getRowStride(), v.getPixelStride(),
                 baseY, remainder, baseU, baseV, symbols);
     }
 
