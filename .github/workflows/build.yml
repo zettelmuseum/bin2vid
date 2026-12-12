@@ -32,18 +32,41 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1" "emulator" "system-images;android-35;google_apis;x86_64"
+      # Restore downloaded Android SDK packages before sdkmanager runs.
+      - name: Cache Android SDK and emulator packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/platforms
+            ${{ env.ANDROID_HOME }}/build-tools
+            ${{ env.ANDROID_HOME }}/ndk
+            ${{ env.ANDROID_HOME }}/cmake
+            ${{ env.ANDROID_HOME }}/emulator
+            ${{ env.ANDROID_HOME }}/system-images
+            ${{ env.ANDROID_HOME }}/platform-tools
+            ~/.android/avd
+          key: android-sdk-35-ndk27-cmake322-emulator35-${{ runner.os }}-v1
+          restore-keys: |
+            android-sdk-35-ndk27-cmake322-emulator35-${{ runner.os }}-
 
-      - name: Cache Gradle
+      - name: Install Android SDK packages (cache-aware)
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1" "emulator" "system-images;android-35;google_apis;x86_64" "platform-tools"
+
+      # Gradle cache contains Maven dependencies, transforms, native build dependencies,
+      # wrapper distributions and the pinned Gradle 8.9 installation.
+      - name: Cache Gradle, Maven dependencies and Gradle distribution
         uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
+            ~/.gradle/wrapper/dists
             ~/.gradle/notifications
             /tmp/gradle-8.9
-          key: gradle-8.9-${{ runner.os }}-${{ hashFiles('**/*.gradle') }}
+          key: gradle-8.9-android35-${{ runner.os }}-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', 'gradle.properties', 'app/src/main/cpp/CMakeLists.txt') }}
           restore-keys: |
+            gradle-8.9-android35-${{ runner.os }}-
             gradle-8.9-${{ runner.os }}-
 
       - name: Install Gradle
