@@ -31,6 +31,7 @@ public final class ArtFrameCodec {
     private static final int TOP = FramePacketCodec.GRID_TOP;
     private static final int AMPLITUDE = 11;
     private static final int QUOTE_TOP = FramePacketCodec.DATA_GRID_HEIGHT * TILE;
+    private static final int QUOTE_HEIGHT = FramePacketCodec.QUOTE_HEIGHT;
     private static final int[][][][] DELTA = new int[4][4][TILE][TILE];
 
     private static final double[] COS = new double[TILE];
