@@ -54,7 +54,7 @@ def decode(img,B):
     a=img.astype(np.float32).reshape(H//T,T,W//T,T).transpose(0,2,1,3)
     vals=[]
     for p in B:
-      vals.append(np.einsum('ij,ayxij->ayx',p,a,optimize=True))
+      vals.append(np.einsum('ij,xyij->xy',p,a,optimize=True))
     return (np.stack(vals,axis=-1)>0).astype(np.uint8)
 
 def ffmpeg(args):
