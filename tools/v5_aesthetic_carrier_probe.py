@@ -103,8 +103,8 @@ def main():
    code=np.stack([np.frombuffer(bytes(rs.encode(payload[i*K:(i+1)*K])),np.uint8) for i in range(WORDS)])
    # Match FramePacketCodec: high/low nibble index first, then word index.
    nibbles=np.empty((N*2,WORDS),dtype=np.uint8)
-   nibbles[0::2]=code>>4
-   nibbles[1::2]=code&15
+   nibbles[0::2]=code.T>>4
+   nibbles[1::2]=code.T&15
    # NativeFrameWriter maps carrier k to symbol bit (1 << k): LSB first.
    bits=((nibbles.reshape(-1,1)>>np.arange(4))&1).astype(np.uint8).reshape(-1)
    rgb=reference.astype(np.float32)
