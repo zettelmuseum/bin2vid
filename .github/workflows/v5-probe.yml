@@ -5,7 +5,7 @@ on:
     branches: [v5-prototype]
     paths:
       - "tools/v5_carrier_probe.py"
-      - "tools/v5_artwork_gallery.py"
+      - "tools/v5_artwork_gallery.py"\n      - "tools/v5_dct_qim_probe.py"
       - ".github/workflows/v5-probe.yml"
   workflow_dispatch:
 
@@ -26,7 +26,7 @@ jobs:
       - name: Run codec impairment matrix
         run: |
           python3 tools/v5_carrier_probe.py --out v5-probe-results
-      - name: Generate artwork and quote gallery
+      - name: Run blind DCT-QIM carrier probe\n        run: |\n          python3 tools/v5_dct_qim_probe.py --out v5-dct-probe\n      - name: Generate artwork and quote gallery
         run: |
           python3 tools/v5_artwork_gallery.py --out v5-art-gallery
       - name: Upload measurements
@@ -35,6 +35,6 @@ jobs:
           name: bin2vid-v5-carrier-probe
           path: |
             v5-probe-results/
-            v5-art-gallery/
+            v5-art-gallery/\n            v5-dct-probe/
           if-no-files-found: error
           retention-days: 3
