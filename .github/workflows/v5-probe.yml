@@ -10,7 +10,8 @@ on:
       - "tools/v5_tile12_multiframe_v2.py"
       - "tools/v5_tile12_multiframe_v3.py"
       - "tools/v5_tile12_multiframe_v4.py"
-      - "tools/v5_temporal_pair_probe.py"\n      - "tools/v5_aesthetic_carrier_probe.py"
+      - "tools/v5_temporal_pair_probe.py"
+      - "tools/v5_aesthetic_carrier_probe.py"
       - "tools/v5_artwork_gallery.py"
       - ".github/workflows/v5-probe.yml"
   push:
@@ -20,6 +21,10 @@ on:
       - "tools/v5_tile12_fec_probe.py"
       - "tools/v5_tile12_multiframe_probe.py"
       - "tools/v5_tile12_multiframe_v2.py"
+      - "tools/v5_tile12_multiframe_v3.py"
+      - "tools/v5_tile12_multiframe_v4.py"
+      - "tools/v5_temporal_pair_probe.py"
+      - "tools/v5_aesthetic_carrier_probe.py"
       - "tools/v5_artwork_gallery.py"
       - ".github/workflows/v5-probe.yml"
   workflow_dispatch:
@@ -54,7 +59,9 @@ jobs:
         run: python3 tools/v5_tile12_multiframe_v4.py
       - name: Run 60 fps paired-frame temporal redundancy test
         run: python3 tools/v5_temporal_pair_probe.py
-      - name: Test full-frame aesthetic artwork and quote carrier\n        run: python3 tools/v5_aesthetic_carrier_probe.py\n      - name: Generate artwork and quote gallery
+      - name: Test full-frame aesthetic artwork and quote carrier
+        run: python3 tools/v5_aesthetic_carrier_probe.py
+      - name: Generate artwork and quote gallery
         run: python3 tools/v5_artwork_gallery.py --out v5-art-gallery
       - name: Upload measurements
         uses: actions/upload-artifact@v4
@@ -67,7 +74,8 @@ jobs:
             v5-tile12-multiframe-v2/
             v5-tile12-multiframe-v3/
             v5-tile12-multiframe-v4/
-            v5-temporal-pairs/\n            v5-aesthetic-carrier/
+            v5-temporal-pairs/
+            v5-aesthetic-carrier/
             v5-art-gallery/
           if-no-files-found: error
           retention-days: 3
