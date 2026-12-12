@@ -4,17 +4,39 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 
 import java.util.Arrays;
 
-/** Converts the four-bit cell raster to and from ordinary RGB video frames. */
+/**
+ * Creates a continuous abstract artwork and carries symbols in low-amplitude
+ * phase variations of its fine luminance texture. No visible tile outlines are drawn.
+ */
 public final class ArtFrameCodec {
-    private static final int[] PALETTE = {
-            0xFF18243A, 0xFF304E77, 0xFF2C7886, 0xFF37977E,
-            0xFF829A59, 0xFFC09B4D, 0xFFC36D4D, 0xFFA84F65,
-            0xFF634B7C, 0xFF41638C, 0xFF6191A4, 0xFF8AB7A1,
-            0xFFD3CB99, 0xFFE0A174, 0xFFD77C6C, 0xFFE7E0D0
-    };
+    private static final int WIDTH = FramePacketCodec.VIDEO_WIDTH;
+    private static final int HEIGHT = FramePacketCodec.VIDEO_HEIGHT;
+    private static final int TILE = FramePacketCodec.TILE_SIZE;
+    private static final int TOP = FramePacketCodec.GRID_TOP;
+    private static final int AMPLITUDE = 11;
+
+    private static final double[] COS = new double[TILE];
+    private static final double[] SIN = new double[TILE];
+    private static final double[] PHASE_COS = { 1.0, 0.0, -1.0, 0.0 };
+    private static final double[] PHASE_SIN = { 0.0, 1.0, 0.0, -1.0 };
+    private static final int[] GRAY_TO_BINARY = { 0, 1, 3, 2 };
+
+    private static Bitmap cachedBase;
+    private static int[] cachedBasePixels;
+
+    static {
+        for (int i = 0; i < TILE; i++) {
+            double angle = 2.0 * Math.PI * (i + 0.5) / TILE;
+            COS[i] = Math.cos(angle);
+            SIN[i] = Math.sin(angle);
+        }
+    }
 
     private ArtFrameCodec() { }
 
@@ -23,110 +45,197 @@ public final class ArtFrameCodec {
             throw new IllegalArgumentException("Wrong frame symbol count");
         }
 
-        Bitmap bitmap = Bitmap.createBitmap(
-                FramePacketCodec.VIDEO_WIDTH,
-                FramePacketCodec.VIDEO_HEIGHT,
-                Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bitmap);
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float cellWidth = (float) bitmap.getWidth() / FramePacketCodec.GRID_WIDTH;
-        float cellHeight = (float) bitmap.getHeight() / FramePacketCodec.GRID_HEIGHT;
+        int[] base = basePixels();
+        int[] pixels = Arrays.copyOf(base, base.length);
 
-        for (int index = 0; index < symbols.length; index++) {
-            int colour = PALETTE[symbols[index] & 0x0F];
-            int column = index % FramePacketCodec.GRID_WIDTH;
-            int row = index / FramePacketCodec.GRID_WIDTH;
-            paint.setColor(colour);
-            canvas.drawRect(
-                    column * cellWidth,
-                    row * cellHeight,
-                    (column + 1) * cellWidth + 0.5f,
-                    (row + 1) * cellHeight + 0.5f,
-                    paint);
-        }
+        for (int cell = 0; cell < symbols.length; cell++) {
+            int symbol = symbols[cell] & 0x0F;
+            int phaseX = gray(symbol & 3);
+            int phaseY = gray((symbol >>> 2) & 3);
+            double cpx = PHASE_COS[phaseX];
+            double spx = PHASE_SIN[phaseX];
+            double cpy = PHASE_COS[phaseY];
+            double spy = PHASE_SIN[phaseY];
 
-        return bitmap;
-    }
+            int tileX = (cell % FramePacketCodec.GRID_WIDTH) * TILE;
+            int tileY = TOP + (cell / FramePacketCodec.GRID_WIDTH) * TILE;
 
-    /**
-     * Samples the centre of each cell. The 48-cell reference strip contains
-     * three copies of every palette colour and compensates for colour shifts.
-     */
-    public static int[] sample(Bitmap bitmap) {
-        if (bitmap == null || bitmap.isRecycled()
-                || bitmap.getWidth() < FramePacketCodec.GRID_WIDTH * 3
-                || bitmap.getHeight() < FramePacketCodec.GRID_HEIGHT * 3) {
-            throw new IllegalArgumentException("Video frame is too small");
-        }
-
-        int imageWidth = bitmap.getWidth();
-        int imageHeight = bitmap.getHeight();
-        int[] pixelBuffer = new int[imageWidth * imageHeight];
-        bitmap.getPixels(pixelBuffer, 0, imageWidth, 0, 0, imageWidth, imageHeight);
-
-        float[][] palette = new float[16][3];
-        int[] counts = new int[16];
-        for (int i = 0; i < FramePacketCodec.SYNC_CELLS; i++) {
-            int expected = i & 0x0F;
-            float[] mean = sampleCell(pixelBuffer, imageWidth, imageHeight,
-                    i % FramePacketCodec.GRID_WIDTH, i / FramePacketCodec.GRID_WIDTH);
-            for (int c = 0; c < 3; c++) {
-                palette[expected][c] += mean[c];
-            }
-            counts[expected]++;
-        }
-        for (int colour = 0; colour < 16; colour++) {
-            for (int c = 0; c < 3; c++) {
-                palette[colour][c] /= Math.max(1, counts[colour]);
-            }
-        }
-
-        int[] result = new int[FramePacketCodec.CELL_COUNT];
-        for (int i = 0; i < FramePacketCodec.CELL_COUNT; i++) {
-            if (i < FramePacketCodec.SYNC_CELLS) {
-                result[i] = i & 0x0F;
-                continue;
-            }
-            float[] observed = sampleCell(pixelBuffer, imageWidth, imageHeight,
-                    i % FramePacketCodec.GRID_WIDTH, i / FramePacketCodec.GRID_WIDTH);
-            int nearest = 0;
-            double best = Double.MAX_VALUE;
-            for (int colour = 0; colour < 16; colour++) {
-                double dr = observed[0] - palette[colour][0];
-                double dg = observed[1] - palette[colour][1];
-                double db = observed[2] - palette[colour][2];
-                double distance = dr * dr + dg * dg + db * db;
-                if (distance < best) {
-                    best = distance;
-                    nearest = colour;
+            for (int y = 0; y < TILE; y++) {
+                int row = (tileY + y) * WIDTH + tileX;
+                double vertical = COS[y] * cpy - SIN[y] * spy;
+                for (int x = 0; x < TILE; x++) {
+                    double horizontal = COS[x] * cpx - SIN[x] * spx;
+                    int delta = (int) Math.round(AMPLITUDE * (horizontal + vertical));
+                    int index = row + x;
+                    int colour = base[index];
+                    int red = clamp(Color.red(colour) + delta);
+                    int green = clamp(Color.green(colour) + delta);
+                    int blue = clamp(Color.blue(colour) + delta);
+                    pixels[index] = Color.rgb(red, green, blue);
                 }
             }
-            result[i] = nearest;
         }
+
+        Bitmap result = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
+        result.setPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
         return result;
     }
 
-    private static float[] sampleCell(int[] pixels, int imageWidth, int imageHeight,
-                                       int column, int row) {
-        float[] mean = new float[3];
-        float[] positions = { 0.30f, 0.50f, 0.70f };
-        for (float py : positions) {
-            for (float px : positions) {
-                int x = Math.min(imageWidth - 1,
-                        Math.max(0, (int) ((column + px) * imageWidth
-                                / FramePacketCodec.GRID_WIDTH)));
-                int y = Math.min(imageHeight - 1,
-                        Math.max(0, (int) ((row + py) * imageHeight
-                                / FramePacketCodec.GRID_HEIGHT)));
-                int colour = pixels[y * imageWidth + x];
-                mean[0] += Color.red(colour);
-                mean[1] += Color.green(colour);
-                mean[2] += Color.blue(colour);
+    /**
+     * Reconstructs the four phase bits per tile by correlating against the
+     * known continuous artwork. Scaling is normalized before sampling.
+     */
+    public static int[] sample(Bitmap source) {
+        if (source == null || source.isRecycled()
+                || source.getWidth() < 320 || source.getHeight() < 180) {
+            throw new IllegalArgumentException("Video frame is too small");
+        }
+
+        Bitmap normalized = source;
+        boolean recycleNormalized = false;
+        if (source.getWidth() != WIDTH || source.getHeight() != HEIGHT) {
+            normalized = Bitmap.createScaledBitmap(source, WIDTH, HEIGHT, true);
+            recycleNormalized = normalized != source;
+        }
+
+        try {
+            int[] observed = new int[WIDTH * HEIGHT];
+            normalized.getPixels(observed, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
+            int[] base = basePixels();
+            int[] result = new int[FramePacketCodec.CELL_COUNT];
+
+            for (int cell = 0; cell < result.length; cell++) {
+                int tileX = (cell % FramePacketCodec.GRID_WIDTH) * TILE;
+                int tileY = TOP + (cell / FramePacketCodec.GRID_WIDTH) * TILE;
+                double xCos = 0.0;
+                double xSin = 0.0;
+                double yCos = 0.0;
+                double ySin = 0.0;
+
+                for (int y = 0; y < TILE; y++) {
+                    int row = (tileY + y) * WIDTH + tileX;
+                    double cy = COS[y];
+                    double sy = SIN[y];
+                    for (int x = 0; x < TILE; x++) {
+                        int index = row + x;
+                        int delta = luma(observed[index]) - luma(base[index]);
+                        double cx = COS[x];
+                        double sx = SIN[x];
+                        xCos += delta * cx;
+                        xSin += delta * sx;
+                        yCos += delta * cy;
+                        ySin += delta * sy;
+                    }
+                }
+
+                int phaseX = nearestPhase(Math.atan2(-xSin, xCos));
+                int phaseY = nearestPhase(Math.atan2(-ySin, yCos));
+                int valueX = GRAY_TO_BINARY[phaseX];
+                int valueY = GRAY_TO_BINARY[phaseY];
+                result[cell] = valueX | (valueY << 2);
+            }
+            return result;
+        } finally {
+            if (recycleNormalized) {
+                normalized.recycle();
             }
         }
-        for (int c = 0; c < 3; c++) {
-            mean[c] /= 9.0f;
+    }
+
+    private static int gray(int binary) {
+        return binary ^ (binary >>> 1);
+    }
+
+    private static int nearestPhase(double angle) {
+        if (angle < 0) {
+            angle += 2.0 * Math.PI;
         }
-        return mean;
+        int phase = (int) Math.round(angle / (Math.PI / 2.0));
+        return phase & 3;
+    }
+
+    private static int luma(int colour) {
+        return (77 * Color.red(colour) + 150 * Color.green(colour)
+                + 29 * Color.blue(colour)) >> 8;
+    }
+
+    private static int clamp(int value) {
+        return value < 0 ? 0 : (value > 255 ? 255 : value);
+    }
+
+    private static int[] basePixels() {
+        synchronized (ArtFrameCodec.class) {
+            if (cachedBasePixels == null) {
+                cachedBase = createBaseArtwork();
+                cachedBasePixels = new int[WIDTH * HEIGHT];
+                cachedBase.getPixels(cachedBasePixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
+            }
+            return cachedBasePixels;
+        }
+    }
+
+    private static Bitmap createBaseArtwork() {
+        Bitmap bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+
+        paint.setShader(new android.graphics.LinearGradient(
+                0, 0, WIDTH, HEIGHT,
+                new int[] {
+                        0xFF24384E, 0xFF416C77, 0xFF8F8A78, 0xFFBE9275, 0xFFE0C9A0
+                },
+                new float[] { 0.0f, 0.26f, 0.54f, 0.78f, 1.0f },
+                Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, WIDTH, HEIGHT, paint);
+        paint.setShader(null);
+
+        drawGlow(canvas, paint, WIDTH * 0.22f, HEIGHT * 0.28f, 520,
+                new int[] { 0xA94C9C9C, 0x553F8C91, 0x004C9C9C });
+        drawGlow(canvas, paint, WIDTH * 0.72f, HEIGHT * 0.34f, 610,
+                new int[] { 0x998F6A87, 0x557A6B83, 0x008F6A87 });
+        drawGlow(canvas, paint, WIDTH * 0.48f, HEIGHT * 0.78f, 720,
+                new int[] { 0x887D9E91, 0x557D9E91, 0x007D9E91 });
+        drawGlow(canvas, paint, WIDTH * 0.91f, HEIGHT * 0.82f, 430,
+                new int[] { 0x887F9DB0, 0x447F9DB0, 0x007F9DB0 });
+        drawGlow(canvas, paint, WIDTH * 0.08f, HEIGHT * 0.88f, 390,
+                new int[] { 0x887E6B61, 0x337E6B61, 0x007E6B61 });
+
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        paint.setStrokeWidth(34.0f);
+        paint.setColor(0x1CFFFFFF);
+        Path ribbon = new Path();
+        ribbon.moveTo(-80, HEIGHT * 0.62f);
+        ribbon.cubicTo(WIDTH * 0.20f, HEIGHT * 0.05f,
+                WIDTH * 0.43f, HEIGHT * 1.05f, WIDTH * 0.62f, HEIGHT * 0.43f);
+        ribbon.cubicTo(WIDTH * 0.78f, HEIGHT * 0.02f,
+                WIDTH * 0.88f, HEIGHT * 0.94f, WIDTH + 90, HEIGHT * 0.31f);
+        canvas.drawPath(ribbon, paint);
+
+        paint.setStrokeWidth(15.0f);
+        paint.setColor(0x18F4E3C8);
+        Path ribbon2 = new Path();
+        ribbon2.moveTo(-60, HEIGHT * 0.20f);
+        ribbon2.cubicTo(WIDTH * 0.22f, HEIGHT * 0.74f,
+                WIDTH * 0.44f, HEIGHT * 0.02f, WIDTH * 0.67f, HEIGHT * 0.70f);
+        ribbon2.cubicTo(WIDTH * 0.81f, HEIGHT * 1.05f,
+                WIDTH * 0.89f, HEIGHT * 0.20f, WIDTH + 60, HEIGHT * 0.62f);
+        canvas.drawPath(ribbon2, paint);
+
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0x187E9CA8);
+        canvas.drawCircle(WIDTH * 0.24f, HEIGHT * 0.54f, 150, paint);
+        paint.setColor(0x147D5F68);
+        canvas.drawCircle(WIDTH * 0.78f, HEIGHT * 0.52f, 190, paint);
+        return bitmap;
+    }
+
+    private static void drawGlow(Canvas canvas, Paint paint, float x, float y,
+                                 float radius, int[] colours) {
+        paint.setShader(new RadialGradient(x, y, radius, colours, null,
+                Shader.TileMode.CLAMP));
+        canvas.drawCircle(x, y, radius, paint);
+        paint.setShader(null);
     }
 }
