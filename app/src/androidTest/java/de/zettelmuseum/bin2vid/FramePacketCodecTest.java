@@ -28,8 +28,8 @@ public class FramePacketCodecTest extends junit.framework.TestCase {
     public void testNativeReedSolomonMatchesZXingReference() {
         byte[] source = new byte[FramePacketCodec.PAYLOAD_BYTES_PER_FRAME];
         new Random(912731L).nextBytes(source);
-        byte[] nativeWords = NativeFramePacketCodec.encodeWords(
-                source, FramePacketCodec.WORDS_PER_FRAME);
+        int[] symbols = FramePacketCodec.encodeFrame(0, 1, source.length,
+                source.length, false, crc(source), source, 0, source.length);
         ReedSolomonEncoder referenceEncoder =
                 new ReedSolomonEncoder(GenericGF.QR_CODE_FIELD_256);
         for (int word = 0; word < FramePacketCodec.WORDS_PER_FRAME; word++) {
@@ -39,9 +39,12 @@ public class FramePacketCodecTest extends junit.framework.TestCase {
                 reference[i] = offset < source.length ? source[offset] & 0xFF : 0;
             }
             referenceEncoder.encode(reference, FramePacketCodec.PARITY_BYTES);
-            for (int i = 0; i < reference.length; i++) {
-                assertEquals(reference[i],
-                        nativeWords[word * FramePacketCodec.CODEWORD_BYTES + i] & 0xFF);
+            for (int nibble = 0; nibble < FramePacketCodec.CODEWORD_SYMBOLS; nibble++) {
+                int symbol = symbols[FramePacketCodec.codewordCellPosition(word, nibble)];
+                int expected = (nibble & 1) == 0
+                        ? ((reference[nibble / 2] >>> 4) & 0x0F)
+                        : (reference[nibble / 2] & 0x0F);
+                assertEquals(expected, symbol);
             }
         }
     }
