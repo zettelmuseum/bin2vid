@@ -20,6 +20,10 @@ The design uses luminance rather than chroma to reduce damage from 4:2:0 video e
 
 This is not a guarantee against arbitrary editing. Resizing, cropping, rotation, aspect-ratio changes, strong filtering, aggressive denoising, frame interpolation or very low output bitrates can exceed the correction budget. Always run a decode test on the recompressed MP4 before relying on it. If the file CRC does not match, the app refuses to write a partial or silently corrupted output.
 
+## Privacy and visual limits
+
+The artwork is visual camouflage, not encryption or a guarantee against steganalysis. The embedded bytes are not encrypted; encrypt confidential input separately before encoding. CRCs detect accidental corruption but do not authenticate the content or its sender.
+
 ## Build
 
 GitHub Actions runs JVM tests and builds a debug APK on pushes and pull requests. The app uses Android MediaCodec/MediaMuxer and ZXing's Reed–Solomon implementation. No native libraries, Termux, internet access or broad storage permissions are required.
