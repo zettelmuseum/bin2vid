@@ -1,6 +1,5 @@
 package de.zettelmuseum.bin2vid;
 
-import com.google.zxing.common.reedsolomon.ReedSolomonException;
 import com.google.zxing.common.reedsolomon.GenericGF;
 import com.google.zxing.common.reedsolomon.ReedSolomonEncoder;
 
@@ -10,7 +9,15 @@ import java.nio.ByteOrder;
 import java.util.Random;
 import java.util.zip.CRC32;
 
-public class FramePacketCodecTest extends junit.framework.TestCase {
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+public class FramePacketCodecTest {
+    @Test
     public void testFrameRoundTripsAllCodewords() throws Exception {
         byte[] source = new byte[FramePacketCodec.PAYLOAD_BYTES_PER_FRAME];
         new Random(7391L).nextBytes(source);
@@ -25,6 +32,7 @@ public class FramePacketCodecTest extends junit.framework.TestCase {
         assertTrue(Arrays.equals(source, decoded.payload));
     }
 
+    @Test
     public void testNativeReedSolomonMatchesZXingReference() {
         byte[] source = new byte[FramePacketCodec.PAYLOAD_BYTES_PER_FRAME];
         new Random(912731L).nextBytes(source);
@@ -49,6 +57,7 @@ public class FramePacketCodecTest extends junit.framework.TestCase {
         }
     }
 
+    @Test
     public void testReedSolomonRepairsSixteenDamagedBytesInEveryCodeword() throws Exception {
         byte[] source = new byte[FramePacketCodec.PAYLOAD_BYTES_PER_FRAME];
         new Random(88221L).nextBytes(source);
@@ -66,6 +75,7 @@ public class FramePacketCodecTest extends junit.framework.TestCase {
         assertTrue(Arrays.equals(source, decoded.payload));
     }
 
+    @Test
     public void testPartialFinalFrameKeepsExactLength() throws Exception {
         byte[] source = new byte[57];
         new Random(4L).nextBytes(source);
@@ -77,6 +87,7 @@ public class FramePacketCodecTest extends junit.framework.TestCase {
         assertTrue(Arrays.equals(source, decoded.payload));
     }
 
+    @Test
     public void testHeaderRecoversOneDamagedCopy() throws Exception {
         byte[] source = new byte[] { 11, 22, 33, 44, 55 };
         int[] symbols = FramePacketCodec.encodeFrame(0, 1, source.length, source.length,
@@ -87,6 +98,7 @@ public class FramePacketCodecTest extends junit.framework.TestCase {
         assertTrue(Arrays.equals(source, decoded.payload));
     }
 
+    @Test
     public void testBadHeaderIsRejected() {
         byte[] source = new byte[] { 1, 2, 3 };
         int[] symbols = FramePacketCodec.encodeFrame(0, 1, 3, 3,
