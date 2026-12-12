@@ -7,6 +7,7 @@
 #include <vector>
 #include "carrier_core.h"
 #include "reed_solomon.h"
+#include "packet_codec.h"
 
 using bin2vid::kWidth;
 using bin2vid::kHeight;
@@ -262,4 +263,88 @@ Java_de_zettelmuseum_bin2vid_NativeFramePacketCodec_nativeDecodeWords(
                 reinterpret_cast<const jbyte*>(payload.data()));
     }
     return result;
+}
+
+
+extern "C" JNIEXPORT jintArray JNICALL
+Java_de_zettelmuseum_bin2vid_NativeFramePacketCodec_nativeEncodeFrame(
+        JNIEnv* env, jclass, jint sequence, jint total_frames,
+        jint original_length, jint packed_length, jboolean compressed,
+        jint file_crc, jbyteArray packed_array, jint payload_offset,
+        jint payload_length, jint visual_seed, jbyteArray quote_array) {
+    if (packed_array == nullptr || quote_array == nullptr
+            || payload_offset < 0 || payload_length < 0
+            || original_length < 0 || packed_length < 0
+            || sequence < 0 || total_frames < 1 || sequence >= total_frames) {
+        throw_io(env, "Ungültige Eingabe für den nativen Frame-Encoder.");
+        return nullptr;
+    }
+    const jsize packed_size = env->GetArrayLength(packed_array);
+    const jsize quote_size = env->GetArrayLength(quote_array);
+    if (payload_offset > packed_size || payload_length > packed_size - payload_offset
+            || payload_length > bin2vid::kPacketPayloadBytes
+            || quote_size > bin2vid::kPacketMaxQuoteBytes) {
+        throw_io(env, "Frame-Nutzdaten oder Zitat überschreiten die native Kapazität.");
+        return nullptr;
+    }
+
+    std::vector<uint8_t> packed(static_cast<size_t>(packed_size));
+    std::vector<uint8_t> quote(static_cast<size_t>(quote_size));
+    if (packed_size > 0)
+        env->GetByteArrayRegion(packed_array, 0, packed_size,
+                reinterpret_cast<jbyte*>(packed.data()));
+    if (quote_size > 0)
+        env->GetByteArrayRegion(quote_array, 0, quote_size,
+                reinterpret_cast<jbyte*>(quote.data()));
+    if (env->ExceptionCheck()) return nullptr;
+
+    try {
+        bin2vid::PacketHeader header;
+        header.sequence = sequence;
+        header.total_frames = total_frames;
+        header.original_length = original_length;
+        header.packed_length = packed_length;
+        header.compressed = compressed == JNI_TRUE;
+        header.file_crc = static_cast<uint32_t>(file_crc);
+        header.visual_seed = static_cast<uint32_t>(visual_seed);
+        header.quote.assign(reinterpret_cast<const char*>(quote.data()), quote.size());
+        const auto symbols = bin2vid::encode_packet_frame(header, packed,
+                static_cast<size_t>(payload_offset), static_cast<size_t>(payload_length));
+        jintArray result = env->NewIntArray(bin2vid::kPacketCells);
+        if (result == nullptr) return nullptr;
+        env->SetIntArrayRegion(result, 0, bin2vid::kPacketCells,
+                reinterpret_cast<const jint*>(symbols.data()));
+        return result;
+    } catch (const std::exception& error) {
+        throw_io(env, error.what());
+        return nullptr;
+    }
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_de_zettelmuseum_bin2vid_NativeFramePacketCodec_nativeDecodePayload(
+        JNIEnv* env, jclass, jintArray symbols_array) {
+    if (symbols_array == nullptr
+            || env->GetArrayLength(symbols_array) != bin2vid::kPacketCells) {
+        throw_io(env, "Ungültige Bildsymbol-Anzahl für den nativen Frame-Decoder.");
+        return nullptr;
+    }
+    std::array<int32_t, bin2vid::kPacketCells> symbols{};
+    env->GetIntArrayRegion(symbols_array, 0, bin2vid::kPacketCells,
+            reinterpret_cast<jint*>(symbols.data()));
+    if (env->ExceptionCheck()) return nullptr;
+    try {
+        const auto decoded = bin2vid::decode_packet_frame(symbols);
+        jbyteArray result = env->NewByteArray(static_cast<jsize>(decoded.payload.size()));
+        if (result == nullptr) return nullptr;
+        if (!decoded.payload.empty()) {
+            env->SetByteArrayRegion(result, 0,
+                    static_cast<jsize>(decoded.payload.size()),
+                    reinterpret_cast<const jbyte*>(decoded.payload.data()));
+        }
+        return result;
+    } catch (const std::exception& error) {
+        throw_io(env, error.what());
+        return nullptr;
+    }
 }
