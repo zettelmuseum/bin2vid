@@ -43,6 +43,11 @@ public final class VideoPipeline {
 
     public static void encode(Context context, Uri inputUri, Uri outputUri,
                               ProgressListener listener) throws Exception {
+        encode(context, inputUri, outputUri, "", listener);
+    }
+
+    public static void encode(Context context, Uri inputUri, Uri outputUri,
+                              String quote, ProgressListener listener) throws Exception {
         ContentResolver resolver = context.getContentResolver();
         notify(listener, 1, "Binärdatei wird gelesen …");
         byte[] original;
@@ -55,6 +60,8 @@ public final class VideoPipeline {
 
         int fileCrc = crc32(original);
         Packed packed = compressIfUseful(original);
+        notify(listener, 4, "Zitat-Hintergrund wird vorbereitet …");
+        ArtFrameCodec.YuvBase baseYuv = ArtFrameCodec.prepareBaseYuv(quote);
         int totalFrames = Math.max(1,
                 (packed.bytes.length + FramePacketCodec.PAYLOAD_BYTES_PER_FRAME - 1)
                         / FramePacketCodec.PAYLOAD_BYTES_PER_FRAME);
@@ -92,30 +99,24 @@ public final class VideoPipeline {
                 int[] symbols = FramePacketCodec.encodeFrame(
                         sequence, totalFrames, original.length, packed.bytes.length,
                         packed.compressed, fileCrc, packed.bytes, offset, length);
-                Bitmap bitmap = ArtFrameCodec.render(symbols);
-
-                for (int copy = 0; copy < FramePacketCodec.UNIQUE_FRAME_COPIES; copy++) {
-                    int inputIndex = awaitInputBuffer(encoder, muxer, bufferInfo, muxerState);
-                    Image image = encoder.getInputImage(inputIndex);
-                    if (image == null) {
-                        throw new IOException("Der Video-Encoder stellt kein YUV-Eingabebild bereit.");
-                    }
-                    try {
-                        bitmapToYuv(bitmap, image);
-                    } finally {
-                        image.close();
-                    }
-
-                    long pts = inputFrameIndex * 1_000_000L / FramePacketCodec.FRAME_RATE;
-                    encoder.queueInputBuffer(inputIndex, 0,
-                            FramePacketCodec.VIDEO_WIDTH * FramePacketCodec.VIDEO_HEIGHT * 3 / 2,
-                            pts, 0);
-                    inputFrameIndex++;
-
-                    drainAvailable(encoder, muxer, bufferInfo, muxerState);
+                int inputIndex = awaitInputBuffer(encoder, muxer, bufferInfo, muxerState);
+                Image image = encoder.getInputImage(inputIndex);
+                if (image == null) {
+                    throw new IOException("Der Video-Encoder stellt kein YUV-Eingabebild bereit.");
+                }
+                try {
+                    ArtFrameCodec.writeToImage(symbols, baseYuv, image);
+                } finally {
+                    image.close();
                 }
 
-                bitmap.recycle();
+                long pts = inputFrameIndex * 1_000_000L / FramePacketCodec.FRAME_RATE;
+                encoder.queueInputBuffer(inputIndex, 0,
+                        FramePacketCodec.VIDEO_WIDTH * FramePacketCodec.VIDEO_HEIGHT * 3 / 2,
+                        pts, 0);
+                inputFrameIndex++;
+
+                drainAvailable(encoder, muxer, bufferInfo, muxerState);
                 int percent = 5 + (int) ((sequence + 1L) * 90L / totalFrames);
                 notify(listener, percent,
                         "MP4-Frames: " + (sequence + 1) + " / " + totalFrames);
@@ -408,73 +409,6 @@ public final class VideoPipeline {
         int trackIndex = -1;
     }
 
-    private static void bitmapToYuv(Bitmap bitmap, Image image) throws IOException {
-        if (image.getFormat() != android.graphics.ImageFormat.YUV_420_888) {
-            throw new IOException("Nicht unterstütztes Encoder-Bildformat: " + image.getFormat());
-        }
-        int width = image.getWidth();
-        int height = image.getHeight();
-        if ((width & 1) != 0 || (height & 1) != 0) {
-            throw new IOException("Der Encoder verlangt gerade Bildabmessungen.");
-        }
-
-        Image.Plane[] planes = image.getPlanes();
-        if (planes.length < 3) {
-            throw new IOException("Der Encoder liefert keine drei YUV-Ebenen.");
-        }
-        int sourceWidth = bitmap.getWidth();
-        int sourceHeight = bitmap.getHeight();
-        int[] sourcePixels = new int[sourceWidth * sourceHeight];
-        bitmap.getPixels(sourcePixels, 0, sourceWidth, 0, 0, sourceWidth, sourceHeight);
-
-        for (int y = 0; y < height; y++) {
-            int sourceY = Math.min(bitmap.getHeight() - 1,
-                    y * bitmap.getHeight() / height);
-            for (int x = 0; x < width; x++) {
-                int sourceX = Math.min(bitmap.getWidth() - 1,
-                        x * bitmap.getWidth() / width);
-                int pixel = sourcePixels[sourceY * sourceWidth + sourceX];
-                int red = (pixel >> 16) & 0xFF;
-                int green = (pixel >> 8) & 0xFF;
-                int blue = pixel & 0xFF;
-                int yy = clamp(((66 * red + 129 * green + 25 * blue + 128) >> 8) + 16);
-                putPlane(planes[0], x, y, yy);
-            }
-        }
-
-        for (int y = 0; y < height; y += 2) {
-            for (int x = 0; x < width; x += 2) {
-                int sumU = 0;
-                int sumV = 0;
-                for (int dy = 0; dy < 2; dy++) {
-                    for (int dx = 0; dx < 2; dx++) {
-                        int sx = Math.min(bitmap.getWidth() - 1,
-                                (x + dx) * bitmap.getWidth() / width);
-                        int sy = Math.min(bitmap.getHeight() - 1,
-                                (y + dy) * bitmap.getHeight() / height);
-                        int pixel = sourcePixels[sy * sourceWidth + sx];
-                        int red = (pixel >> 16) & 0xFF;
-                        int green = (pixel >> 8) & 0xFF;
-                        int blue = pixel & 0xFF;
-                        sumU += clamp(((-38 * red - 74 * green + 112 * blue + 128)
-                                >> 8) + 128);
-                        sumV += clamp(((112 * red - 94 * green - 18 * blue + 128)
-                                >> 8) + 128);
-                    }
-                }
-                putPlane(planes[1], x / 2, y / 2, (sumU + 2) / 4);
-                putPlane(planes[2], x / 2, y / 2, (sumV + 2) / 4);
-            }
-        }
-    }
-
-    private static void putPlane(Image.Plane plane, int x, int y, int value) {
-        ByteBuffer buffer = plane.getBuffer();
-        int index = buffer.position() + y * plane.getRowStride()
-                + x * plane.getPixelStride();
-        buffer.put(index, (byte) value);
-    }
-
     private static Bitmap imageToBitmap(Image image) throws IOException {
         if (image.getFormat() != android.graphics.ImageFormat.YUV_420_888) {
             throw new IOException("Nicht unterstütztes Decoder-Bildformat: " + image.getFormat());
@@ -632,6 +566,8 @@ public final class VideoPipeline {
         final int packedLength;
         final boolean compressed;
         final int fileCrc;
+        final int payloadCapacity;
+        final int formatVersion;
         final boolean[] received;
         final File file;
         final java.io.RandomAccessFile randomAccess;
@@ -644,13 +580,14 @@ public final class VideoPipeline {
             this.packedLength = frame.packedLength;
             this.compressed = frame.compressed;
             this.fileCrc = frame.fileCrc;
+            this.payloadCapacity = frame.payloadCapacity;
+            this.formatVersion = frame.formatVersion;
 
             if (originalLength > MAX_INPUT_BYTES || packedLength > MAX_PACKED_BYTES) {
                 throw new IOException("Die im Video angegebene Datei ist zu groß.");
             }
             int expectedFrames = Math.max(1,
-                    (packedLength + FramePacketCodec.PAYLOAD_BYTES_PER_FRAME - 1)
-                            / FramePacketCodec.PAYLOAD_BYTES_PER_FRAME);
+                    (packedLength + payloadCapacity - 1) / payloadCapacity);
             if (totalFrames != expectedFrames || totalFrames > 200_000) {
                 throw new IOException("Ungültige Anzahl von Datenframes.");
             }
@@ -667,23 +604,24 @@ public final class VideoPipeline {
                     || frame.originalLength != originalLength
                     || frame.packedLength != packedLength
                     || frame.compressed != compressed
-                    || frame.fileCrc != fileCrc) {
+                    || frame.fileCrc != fileCrc
+                    || frame.payloadCapacity != payloadCapacity
+                    || frame.formatVersion != formatVersion) {
                 throw new IOException("Die Videoframes gehören nicht zur selben Bin2Vid-Datei.");
             }
         }
 
         boolean add(FramePacketCodec.DecodedFrame frame) throws IOException {
             verifyMetadata(frame);
-            int expectedLength = Math.min(FramePacketCodec.PAYLOAD_BYTES_PER_FRAME,
-                    Math.max(0, packedLength - frame.sequence
-                            * FramePacketCodec.PAYLOAD_BYTES_PER_FRAME));
+            int expectedLength = Math.min(payloadCapacity,
+                    Math.max(0, packedLength - frame.sequence * payloadCapacity));
             if (frame.payload.length != expectedLength) {
                 throw new IOException("Ungültige Datenblockgröße.");
             }
             if (received[frame.sequence]) {
                 return false;
             }
-            long offset = (long) frame.sequence * FramePacketCodec.PAYLOAD_BYTES_PER_FRAME;
+            long offset = (long) frame.sequence * payloadCapacity;
             randomAccess.seek(offset);
             randomAccess.write(frame.payload);
             received[frame.sequence] = true;
