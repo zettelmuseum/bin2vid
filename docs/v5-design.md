@@ -80,3 +80,20 @@ A practical frame budget can reserve roughly 376 cells for distributed synchroni
 The carrier probe deliberately starts without FEC so it can report raw 6-bit symbol error rates after image/video transforms. It tests H.264 at 1080p, H.264 at 720p, frame-rate conversion, a JPEG round trip, and VP9 when available. It is not yet a full v5 codec: the quote/artwork generator, pilot design, RS interleaver, packet header, native decoder and app integration remain to be implemented.
 
 **Critical acceptance condition:** an 8-phase decision has only 45 degrees between adjacent states. If real platform transcodes cause too many phase errors, this candidate must be rejected or its modulation redesigned. Do not infer robust payload throughput from the theoretical 139 KB/s budget alone.
+
+
+## Measurement: windowed 8-PSK candidate (2026-12-12)
+
+The matched-filter probe completed successfully on GitHub Actions. At 18-level carrier amplitude, one 1080p frame produced these uncoded symbol-error counts:
+
+| Transform | Symbol errors / 9,216 |
+|---|---:|
+| JPEG quality setting 5 | 2 |
+| H.264 1080p, 2 Mbit/s | 0 |
+| VP9 1080p, 2 Mbit/s | 16 |
+| H.264 720p, 900 kbit/s | 167 |
+| H.264 720p, 900 kbit/s, 30 fps conversion | 1,018 |
+
+This is a useful diagnostic but **not a successful v5 robustness result**. In particular, the 720p+frame-rate conversion profile is far beyond what the proposed RS budget can correct. The carrier also remains visibly patterned in the grayscale test image; no quote or finished artwork is included yet. A follow-up amplitude-24 run is being used to test whether a stronger signal materially improves the downscaled profile without unacceptable clipping or visual contrast.
+
+The test currently uses a known reference image for sampling. A real decoder must recover synchronization and reference/background estimates from the video itself; this probe does not establish that capability. Its nominal 165,888 raw bytes/s is only an uncoded modulation ceiling, not usable throughput.
