@@ -54,9 +54,17 @@ jobs:
             rm /tmp/gradle-8.9.zip
           fi
 
-      - name: Test and build APK with arm64 native frame encoder
-        run: |
-          /tmp/gradle-8.9/bin/gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug
+      - name: Run production Android encode-video-decode instrumentation test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          script: /tmp/gradle-8.9/bin/gradle --no-daemon --stacktrace -PincludeEmulatorAbi=true :app:testDebugUnitTest :app:connectedDebugAndroidTest
+
+      - name: Build ARM64 APK for the Poco M5
+        run: /tmp/gradle-8.9/bin/gradle --no-daemon --stacktrace :app:assembleDebug
 
       - name: Delete previous APK artifacts
         uses: actions/github-script@v7
