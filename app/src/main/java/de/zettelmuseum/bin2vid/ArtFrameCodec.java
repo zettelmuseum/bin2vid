@@ -26,15 +26,9 @@ public final class ArtFrameCodec {
     private static final int WIDTH = FramePacketCodec.VIDEO_WIDTH;
     private static final int HEIGHT = FramePacketCodec.VIDEO_HEIGHT;
     private static final int TILE = FramePacketCodec.TILE_SIZE;
-    private static final int AMPLITUDE = 11;
     private static final int BOOTSTRAP_SAFE_TOP = 112;
-
-    private static final double[] COS = new double[TILE];
-    private static final double[] SIN = new double[TILE];
-    private static final double[] PHASE_COS = { 1.0, 0.0, -1.0, 0.0 };
-    private static final double[] PHASE_SIN = { 0.0, 1.0, 0.0, -1.0 };
-    private static final int[] GRAY_TO_BINARY = { 0, 1, 3, 2 };
-    private static final int[][][][] DELTA = new int[4][4][TILE][TILE];
+    private static final double[][][] BASIS = new double[4][TILE][TILE];
+    private static final int[][] CARRIERS = { {0, 1}, {1, 0}, {1, 1}, {0, 2} };
 
     private static int[] cachedBootstrapPixels;
     private static int[] cachedReferencePixels;
@@ -42,21 +36,21 @@ public final class ArtFrameCodec {
     private static String cachedReferenceQuote;
 
     static {
-        for (int i = 0; i < TILE; i++) {
-            double angle = 2.0 * Math.PI * (i + 0.5) / TILE;
-            COS[i] = Math.cos(angle);
-            SIN[i] = Math.sin(angle);
-        }
-        for (int px = 0; px < 4; px++) {
-            for (int py = 0; py < 4; py++) {
-                for (int y = 0; y < TILE; y++) {
-                    double vertical = COS[y] * PHASE_COS[py] - SIN[y] * PHASE_SIN[py];
-                    for (int x = 0; x < TILE; x++) {
-                        double horizontal = COS[x] * PHASE_COS[px] - SIN[x] * PHASE_SIN[px];
-                        DELTA[px][py][y][x] =
-                                (int) Math.round(AMPLITUDE * (horizontal + vertical));
-                    }
+        for (int k = 0; k < CARRIERS.length; k++) {
+            int u = CARRIERS[k][0];
+            int v = CARRIERS[k][1];
+            double norm = 0.0;
+            for (int y = 0; y < TILE; y++) {
+                for (int x = 0; x < TILE; x++) {
+                    double value = Math.cos(Math.PI * (x + 0.5) * u / TILE)
+                            * Math.cos(Math.PI * (y + 0.5) * v / TILE);
+                    BASIS[k][y][x] = value;
+                    norm += value * value;
                 }
+            }
+            double scale = 1.0 / Math.sqrt(norm);
+            for (int y = 0; y < TILE; y++) {
+                for (int x = 0; x < TILE; x++) BASIS[k][y][x] *= scale;
             }
         }
     }
@@ -161,27 +155,22 @@ public final class ArtFrameCodec {
             for (int cell = 0; cell < cellLimit; cell++) {
                 int tileX = (cell % FramePacketCodec.GRID_WIDTH) * TILE;
                 int tileY = (cell / FramePacketCodec.GRID_WIDTH) * TILE;
-                double xCos = 0.0, xSin = 0.0, yCos = 0.0, ySin = 0.0;
-
+                double[] correlations = new double[4];
                 for (int y = 0; y < TILE; y++) {
                     int row = (tileY + y) * WIDTH + tileX;
-                    double cy = COS[y], sy = SIN[y];
                     for (int x = 0; x < TILE; x++) {
                         int index = row + x;
-                        int delta = luma(observed[index]) - luma(base[index]);
-                        double cx = COS[x], sx = SIN[x];
-                        xCos += delta * cx;
-                        xSin += delta * sx;
-                        yCos += delta * cy;
-                        ySin += delta * sy;
+                        double delta = luma(observed[index]) - luma(base[index]);
+                        for (int k = 0; k < 4; k++) {
+                            correlations[k] += delta * BASIS[k][y][x];
+                        }
                     }
                 }
-
-                int phaseX = (nearestPhase(Math.atan2(-xSin, xCos))
-                        - basePhaseX(cell) + 4) & 3;
-                int phaseY = (nearestPhase(Math.atan2(-ySin, yCos))
-                        - basePhaseY(cell) + 4) & 3;
-                result[cell] = GRAY_TO_BINARY[phaseX] | (GRAY_TO_BINARY[phaseY] << 2);
+                int symbol = 0;
+                for (int k = 0; k < 4; k++) {
+                    if (correlations[k] > 0.0) symbol |= 1 << k;
+                }
+                result[cell] = symbol;
             }
             return result;
         } finally {
