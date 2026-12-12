@@ -308,7 +308,12 @@ inline void artwork_to_yuv(const std::vector<uint32_t>& pixels,
         const uint32_t p = pixels[i];
         const int r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
         const int n = 66 * r + 129 * g + 25 * b + 128;
-        y_plane[i] = static_cast<uint8_t>(std::max(0, std::min(255, (n >> 8) + 16)));
+        const int limited_y = std::max(16, std::min(235, (n >> 8) + 16));
+        // Reserve headroom for all four signed carrier components. Without
+        // this luminance guard, dark/light artwork pixels clip during embed
+        // and the production correlator cannot recover their symbols.
+        y_plane[i] = static_cast<uint8_t>(48
+                + ((limited_y - 16) * 159 + 109) / 219);
         remainder[i] = static_cast<uint8_t>(n & 255);
     }
     for (int y = 0; y < kArtHeight; y += 2) {
