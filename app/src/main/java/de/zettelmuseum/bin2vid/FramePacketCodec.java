@@ -16,7 +16,7 @@ public final class FramePacketCodec {
     public static final int GRID_HEIGHT = 72;
     public static final int CELL_COUNT = GRID_WIDTH * GRID_HEIGHT;
 
-    // Each 16x16 image patch carries a four-bit phase symbol.
+    // Each 15x15 image patch carries a four-bit phase symbol.
     public static final int HEADER_BYTES = 36;
     public static final int HEADER_SYMBOLS = HEADER_BYTES * 2;
     public static final int HEADER_REPETITIONS = 3;
