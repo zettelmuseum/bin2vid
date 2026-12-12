@@ -25,7 +25,7 @@ public class FramePacketCodecTest {
         FramePacketCodec.DecodedFrame decoded = FramePacketCodec.decodeFrame(symbols);
         assertEquals(0, decoded.sequence);
         assertEquals(1, decoded.totalFrames);
-        assertEquals(3, decoded.formatVersion);
+        assertEquals(4, decoded.formatVersion);
         assertEquals(FramePacketCodec.PAYLOAD_BYTES_PER_FRAME, decoded.payloadCapacity);
         assertArrayEquals(source, decoded.payload);
     }
@@ -89,22 +89,38 @@ public class FramePacketCodecTest {
 
     @Test
     public void oldVersionTwoFramesRemainReadable() throws Exception {
-        byte[] source = new byte[FramePacketCodec.LEGACY_PAYLOAD_BYTES_PER_FRAME];
+        byte[] source = new byte[FramePacketCodec.V2_PAYLOAD_BYTES_PER_FRAME];
         new Random(1927L).nextBytes(source);
         int[] symbols = legacyV2Frame(source);
 
         FramePacketCodec.DecodedFrame decoded = FramePacketCodec.decodeFrame(symbols);
         assertEquals(2, decoded.formatVersion);
-        assertEquals(FramePacketCodec.LEGACY_PAYLOAD_BYTES_PER_FRAME, decoded.payloadCapacity);
+        assertEquals(FramePacketCodec.V2_PAYLOAD_BYTES_PER_FRAME, decoded.payloadCapacity);
         assertArrayEquals(source, decoded.payload);
     }
 
     @Test
-    public void quoteFooterLeavesEnoughCellsForAllVersionThreeWords() {
+    public void quoteAndArtworkSeedSurviveHeaderRoundTrip() {
+        byte[] source = new byte[] { 1, 2, 3, 4, 5 };
+        String quote = "Nutze jeden Tag, denn das Leben ist nur Jetzt";
+        int[] symbols = FramePacketCodec.encodeFrame(0, 1, source.length, source.length,
+                false, crc(source), source, 0, source.length, 0x49A37210, quote);
+
+        FramePacketCodec.DecodedHeader header = FramePacketCodec.decodeHeader(symbols);
+        assertEquals(4, header.formatVersion);
+        assertEquals(0x49A37210, header.visualSeed);
+        assertEquals(quote, header.quote);
+        assertEquals(FramePacketCodec.PAYLOAD_BYTES_PER_FRAME, header.payloadCapacity);
         assertTrue(FramePacketCodec.DATA_START
                 + FramePacketCodec.WORDS_PER_FRAME * FramePacketCodec.CODEWORD_SYMBOLS
-                <= FramePacketCodec.RENDER_CELL_COUNT);
-        assertEquals(120, FramePacketCodec.QUOTE_HEIGHT);
+                <= FramePacketCodec.CELL_COUNT);
+    }
+
+    @Test
+    public void quoteIsTruncatedOnlyAtUtf8CodePointBoundaries() {
+        String normalized = FramePacketCodec.normalizeQuote("ä".repeat(80));
+        assertEquals(72, normalized.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+        assertFalse(normalized.endsWith("\\uFFFD"));
     }
 
     private static int[] legacyV2Frame(byte[] source) {
@@ -113,7 +129,7 @@ public class FramePacketCodecTest {
             symbols[i] = FramePacketCodec.pilotSymbol(i);
         }
 
-        byte[] header = new byte[FramePacketCodec.HEADER_BYTES];
+        byte[] header = new byte[FramePacketCodec.LEGACY_HEADER_BYTES];
         header[0] = 'B';
         header[1] = '2';
         header[2] = 'V';
@@ -135,14 +151,14 @@ public class FramePacketCodecTest {
             int low = header[i] & 0x0F;
             for (int copy = 0; copy < FramePacketCodec.HEADER_REPETITIONS; copy++) {
                 int start = FramePacketCodec.PILOT_CELLS
-                        + copy * FramePacketCodec.HEADER_SYMBOLS;
+                        + copy * FramePacketCodec.LEGACY_HEADER_SYMBOLS;
                 symbols[start + i * 2] = high;
                 symbols[start + i * 2 + 1] = low;
             }
         }
 
         ReedSolomonEncoder encoder = new ReedSolomonEncoder(GenericGF.QR_CODE_FIELD_256);
-        int words = FramePacketCodec.LEGACY_WORDS_PER_FRAME;
+        int words = FramePacketCodec.V2_WORDS_PER_FRAME;
         int[][] encoded = new int[words][FramePacketCodec.CODEWORD_BYTES];
         for (int word = 0; word < words; word++) {
             for (int i = 0; i < FramePacketCodec.DATA_BYTES_PER_WORD; i++) {
@@ -153,7 +169,7 @@ public class FramePacketCodecTest {
         for (int nibble = 0; nibble < FramePacketCodec.CODEWORD_SYMBOLS; nibble++) {
             for (int word = 0; word < words; word++) {
                 int value = encoded[word][nibble / 2];
-                symbols[FramePacketCodec.DATA_START + nibble * words + word] =
+                symbols[FramePacketCodec.LEGACY_DATA_START + nibble * words + word] =
                         (nibble & 1) == 0 ? ((value >>> 4) & 0x0F) : (value & 0x0F);
             }
         }
