@@ -11,14 +11,14 @@ public final class FramePacketCodec {
     public static final int CELL_COUNT = GRID_WIDTH * GRID_HEIGHT;
     public static final int HEADER_BYTES = 113;
     public static final int HEADER_SYMBOLS = HEADER_BYTES * 2;
-    public static final int HEADER_REPETITIONS = 3;
+    public static final int HEADER_REPETITIONS = 5;
     public static final int PILOT_CELLS = 64;
     public static final int DATA_START =
             PILOT_CELLS + HEADER_SYMBOLS * HEADER_REPETITIONS;
     public static final int DATA_BYTES_PER_WORD = 223;
     public static final int PARITY_BYTES = 32;
     public static final int CODEWORD_BYTES = DATA_BYTES_PER_WORD + PARITY_BYTES;
-    public static final int WORDS_PER_FRAME = 26;
+    public static final int WORDS_PER_FRAME = 25;
     public static final int CODEWORD_SYMBOLS = CODEWORD_BYTES * 2;
     public static final int PAYLOAD_BYTES_PER_FRAME = DATA_BYTES_PER_WORD * WORDS_PER_FRAME;
     public static final int UNIQUE_FRAME_COPIES = 1;
@@ -106,7 +106,7 @@ public final class FramePacketCodec {
                     int index = PILOT_CELLS + copy * headerSymbols + nibble;
                     ones += (symbols[index] >>> bit) & 1;
                 }
-                if (ones >= 2) majority |= 1 << bit;
+                if (ones >= HEADER_REPETITIONS / 2 + 1) majority |= 1 << bit;
             }
             int byteIndex = nibble / 2;
             if ((nibble & 1) == 0) header[byteIndex] = (byte) (majority << 4);
