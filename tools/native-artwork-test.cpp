@@ -28,9 +28,14 @@ int main() {
     std::vector<unsigned char> glyph(static_cast<size_t>(gw) * gh);
     stbtt_MakeCodepointBitmap(&font_info, glyph.data(), gw, gh, gw,
             font_scale, font_scale, 'A');
-    size_t ink = 0;
-    for (unsigned char value : glyph) ink += value;
-    std::printf("glyph A: %dx%d ink=%zu scale=%f\\n", gw, gh, ink, font_scale);
+    size_t ink = 0, nonzero = 0;
+    unsigned int maximum = 0;
+    for (unsigned char value : glyph) { ink += value; nonzero += value != 0; maximum = std::max(maximum, static_cast<unsigned int>(value)); }
+    int advance = 0, bearing = 0, ascent = 0, descent = 0, gap = 0;
+    stbtt_GetCodepointHMetrics(&font_info, 'A', &advance, &bearing);
+    stbtt_GetFontVMetrics(&font_info, &ascent, &descent, &gap);
+    std::printf("glyph A: %dx%d ink=%zu nonzero=%zu max=%u scale=%f advance=%d bearing=%d metrics=%d/%d/%d\\n",
+            gw, gh, ink, nonzero, maximum, font_scale, advance, bearing, ascent, descent, gap);
     const auto first = bin2vid::render_artwork(
             "Jeder Augenblick ist ein Anfang.", 0x12345678u, font);
     const auto same = bin2vid::render_artwork(
