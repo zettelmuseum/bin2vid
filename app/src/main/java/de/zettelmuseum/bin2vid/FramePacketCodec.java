@@ -4,69 +4,87 @@ import com.google.zxing.common.reedsolomon.GenericGF;
 import com.google.zxing.common.reedsolomon.ReedSolomonDecoder;
 import com.google.zxing.common.reedsolomon.ReedSolomonEncoder;
 import com.google.zxing.common.reedsolomon.ReedSolomonException;
-
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.zip.CRC32;
 
-/** Bit-level packet framing and Reed-Solomon error correction. */
 public final class FramePacketCodec {
     public static final int GRID_WIDTH = 128;
     public static final int GRID_HEIGHT = 72;
     public static final int CELL_COUNT = GRID_WIDTH * GRID_HEIGHT;
-
-    // Each 15x15 image patch carries a four-bit phase symbol.
-    public static final int HEADER_BYTES = 36;
+    public static final int HEADER_BYTES = 113;
+    public static final int LEGACY_HEADER_BYTES = 36;
     public static final int HEADER_SYMBOLS = HEADER_BYTES * 2;
+    public static final int LEGACY_HEADER_SYMBOLS = LEGACY_HEADER_BYTES * 2;
     public static final int HEADER_REPETITIONS = 3;
     public static final int PILOT_CELLS = 64;
-    public static final int DATA_START = PILOT_CELLS
-            + HEADER_SYMBOLS * HEADER_REPETITIONS;
-
+    public static final int LEGACY_DATA_START =
+            PILOT_CELLS + LEGACY_HEADER_SYMBOLS * HEADER_REPETITIONS;
+    public static final int DATA_START =
+            PILOT_CELLS + HEADER_SYMBOLS * HEADER_REPETITIONS;
     public static final int DATA_BYTES_PER_WORD = 223;
     public static final int PARITY_BYTES = 32;
     public static final int CODEWORD_BYTES = DATA_BYTES_PER_WORD + PARITY_BYTES;
-    public static final int WORDS_PER_FRAME = 15;
-    public static final int LEGACY_WORDS_PER_FRAME = 17;
+    public static final int WORDS_PER_FRAME = 16;
+    public static final int V3_WORDS_PER_FRAME = 15;
+    public static final int V2_WORDS_PER_FRAME = 17;
     public static final int CODEWORD_SYMBOLS = CODEWORD_BYTES * 2;
     public static final int PAYLOAD_BYTES_PER_FRAME = DATA_BYTES_PER_WORD * WORDS_PER_FRAME;
-    public static final int LEGACY_PAYLOAD_BYTES_PER_FRAME =
-            DATA_BYTES_PER_WORD * LEGACY_WORDS_PER_FRAME;
+    public static final int V3_PAYLOAD_BYTES_PER_FRAME =
+            DATA_BYTES_PER_WORD * V3_WORDS_PER_FRAME;
+    public static final int V2_PAYLOAD_BYTES_PER_FRAME =
+            DATA_BYTES_PER_WORD * V2_WORDS_PER_FRAME;
     public static final int UNIQUE_FRAME_COPIES = 1;
-
     public static final int VIDEO_WIDTH = 1920;
     public static final int VIDEO_HEIGHT = 1080;
     public static final int FRAME_RATE = 24;
     public static final int TILE_SIZE = 15;
     public static final int GRID_TOP = 0;
-    public static final int DATA_GRID_HEIGHT = 64;
-    public static final int RENDER_CELL_COUNT = GRID_WIDTH * DATA_GRID_HEIGHT;
-    public static final int QUOTE_HEIGHT = VIDEO_HEIGHT - DATA_GRID_HEIGHT * TILE_SIZE;
+    public static final int MAX_QUOTE_BYTES = 72;
+    public static final int BOOTSTRAP_CELLS = DATA_START;
 
     private static final byte[] MAGIC = new byte[] { 'B', '2', 'V', '2' };
     private static final GenericGF FIELD = GenericGF.QR_CODE_FIELD_256;
 
     static {
-        int needed = DATA_START + WORDS_PER_FRAME * CODEWORD_SYMBOLS;
-        if (needed > RENDER_CELL_COUNT) {
+        if (DATA_START + WORDS_PER_FRAME * CODEWORD_SYMBOLS > CELL_COUNT) {
             throw new ExceptionInInitializerError("Frame layout exceeds the tile grid");
         }
     }
 
     private FramePacketCodec() { }
 
-    public static int[] encodeFrame(
-            int sequence,
-            int totalFrames,
-            int originalLength,
-            int packedLength,
-            boolean compressed,
-            int fileCrc,
-            byte[] packed,
-            int payloadOffset,
-            int payloadLength) {
+    public static String normalizeQuote(String quote) {
+        String value = quote == null ? "" : quote.trim();
+        if (value.isEmpty()) value = "Nutze jeden Tag, denn das Leben ist nur Jetzt";
+        StringBuilder result = new StringBuilder();
+        int bytes = 0;
+        for (int offset = 0; offset < value.length();) {
+            int cp = value.codePointAt(offset);
+            String part = new String(Character.toChars(cp));
+            int length = part.getBytes(StandardCharsets.UTF_8).length;
+            if (bytes + length > MAX_QUOTE_BYTES) break;
+            result.append(part);
+            bytes += length;
+            offset += Character.charCount(cp);
+        }
+        return result.toString();
+    }
 
+    public static int[] encodeFrame(
+            int sequence, int totalFrames, int originalLength, int packedLength,
+            boolean compressed, int fileCrc, byte[] packed,
+            int payloadOffset, int payloadLength) {
+        return encodeFrame(sequence, totalFrames, originalLength, packedLength,
+                compressed, fileCrc, packed, payloadOffset, payloadLength, 0, "");
+    }
+
+    public static int[] encodeFrame(
+            int sequence, int totalFrames, int originalLength, int packedLength,
+            boolean compressed, int fileCrc, byte[] packed,
+            int payloadOffset, int payloadLength, int visualSeed, String quote) {
         if (sequence < 0 || totalFrames < 1 || sequence >= totalFrames) {
             throw new IllegalArgumentException("Invalid frame sequence");
         }
@@ -77,12 +95,11 @@ public final class FramePacketCodec {
             throw new IllegalArgumentException("Payload range is outside the input");
         }
 
-        byte[] chunk = new byte[payloadLength];
-        System.arraycopy(packed, payloadOffset, chunk, 0, payloadLength);
-
+        byte[] chunk = Arrays.copyOfRange(packed, payloadOffset, payloadOffset + payloadLength);
+        byte[] quoteBytes = normalizeQuote(quote).getBytes(StandardCharsets.UTF_8);
         byte[] header = new byte[HEADER_BYTES];
         System.arraycopy(MAGIC, 0, header, 0, MAGIC.length);
-        header[4] = 3;
+        header[4] = 4;
         header[5] = (byte) (compressed ? 1 : 0);
         putInt(header, 6, sequence);
         putInt(header, 10, totalFrames);
@@ -90,14 +107,16 @@ public final class FramePacketCodec {
         putInt(header, 18, packedLength);
         putInt(header, 22, fileCrc);
         putInt(header, 26, crc32(chunk));
-        putInt(header, 30, crc32(header, 0, 30));
         putShort(header, 34, payloadLength);
+        putInt(header, 36, visualSeed);
+        header[40] = (byte) quoteBytes.length;
+        System.arraycopy(quoteBytes, 0, header, 41, quoteBytes.length);
+        putInt(header, 30, headerCrc(header));
 
         int[] symbols = new int[CELL_COUNT];
         for (int i = 0; i < CELL_COUNT; i++) {
             symbols[i] = pilotSymbol(i + sequence * 17);
         }
-
         int[] headerNibbles = bytesToNibbles(header);
         for (int copy = 0; copy < HEADER_REPETITIONS; copy++) {
             System.arraycopy(headerNibbles, 0, symbols,
@@ -106,7 +125,6 @@ public final class FramePacketCodec {
 
         ReedSolomonEncoder encoder = new ReedSolomonEncoder(FIELD);
         int[][] encodedWords = new int[WORDS_PER_FRAME][CODEWORD_BYTES];
-
         for (int word = 0; word < WORDS_PER_FRAME; word++) {
             int[] codeword = new int[CODEWORD_BYTES];
             int start = word * DATA_BYTES_PER_WORD;
@@ -117,8 +135,6 @@ public final class FramePacketCodec {
             encoder.encode(codeword, PARITY_BYTES);
             encodedWords[word] = codeword;
         }
-
-        // Interleave symbols from all codewords without per-symbol temporary arrays.
         for (int nibble = 0; nibble < CODEWORD_SYMBOLS; nibble++) {
             int byteIndex = nibble / 2;
             boolean highNibble = (nibble & 1) == 0;
@@ -132,46 +148,57 @@ public final class FramePacketCodec {
         return symbols;
     }
 
-    public static DecodedFrame decodeFrame(int[] symbols) throws ReedSolomonException {
+    public static DecodedHeader decodeHeader(int[] symbols) {
         if (symbols == null || symbols.length != CELL_COUNT) {
             throw new IllegalArgumentException("Wrong frame symbol count");
         }
+        byte[] prefix = readFirstCopy(symbols, 5);
+        int version = prefix[4] & 0xFF;
+        int headerBytes = version == 4 ? HEADER_BYTES : LEGACY_HEADER_BYTES;
+        int headerSymbols = headerBytes * 2;
+        if (version != 2 && version != 3 && version != 4) {
+            throw new IllegalArgumentException("Unsupported Bin2Vid frame version");
+        }
 
-        byte[] header = new byte[HEADER_BYTES];
-        for (int nibble = 0; nibble < HEADER_SYMBOLS; nibble++) {
+        byte[] header = new byte[headerBytes];
+        for (int nibble = 0; nibble < headerBytes * 2; nibble++) {
             int majority = 0;
             for (int bit = 0; bit < 4; bit++) {
                 int ones = 0;
                 for (int copy = 0; copy < HEADER_REPETITIONS; copy++) {
-                    ones += (symbols[PILOT_CELLS + copy * HEADER_SYMBOLS + nibble] >>> bit) & 1;
+                    int index = PILOT_CELLS + copy * headerSymbols + nibble;
+                    ones += (symbols[index] >>> bit) & 1;
                 }
-                if (ones >= 2) {
-                    majority |= (1 << bit);
-                }
+                if (ones >= 2) majority |= 1 << bit;
             }
             int byteIndex = nibble / 2;
-            if ((nibble & 1) == 0) {
-                header[byteIndex] = (byte) ((majority & 0x0F) << 4);
-            } else {
-                header[byteIndex] |= (byte) (majority & 0x0F);
-            }
+            if ((nibble & 1) == 0) header[byteIndex] = (byte) (majority << 4);
+            else header[byteIndex] |= (byte) majority;
         }
-
         for (int i = 0; i < MAGIC.length; i++) {
             if (header[i] != MAGIC[i]) {
                 throw new IllegalArgumentException("Bin2Vid marker not found");
             }
         }
-        int version = header[4] & 0xFF;
-        if (version != 2 && version != 3) {
-            throw new IllegalArgumentException("Unsupported Bin2Vid frame version");
-        }
-        if (getInt(header, 30) != crc32(header, 0, 30)) {
+        int expectedCrc = version == 4 ? headerCrc(header) : crc32(header, 0, 30);
+        if (getInt(header, 30) != expectedCrc) {
             throw new IllegalArgumentException("Frame header checksum failed");
         }
 
-        int wordsPerFrame = version == 2 ? LEGACY_WORDS_PER_FRAME : WORDS_PER_FRAME;
-        int payloadCapacity = DATA_BYTES_PER_WORD * wordsPerFrame;
+        int words = version == 4 ? WORDS_PER_FRAME
+                : version == 3 ? V3_WORDS_PER_FRAME : V2_WORDS_PER_FRAME;
+        int dataStart = version == 4 ? DATA_START : LEGACY_DATA_START;
+        String quote = "";
+        int visualSeed = 0;
+        if (version == 4) {
+            int quoteLength = header[40] & 0xFF;
+            if (quoteLength > MAX_QUOTE_BYTES) {
+                throw new IllegalArgumentException("Invalid quote length in frame header");
+            }
+            quote = new String(header, 41, quoteLength, StandardCharsets.UTF_8);
+            visualSeed = getInt(header, 36);
+        }
+
         int flags = header[5] & 0xFF;
         int sequence = getInt(header, 6);
         int totalFrames = getInt(header, 10);
@@ -180,42 +207,42 @@ public final class FramePacketCodec {
         int fileCrc = getInt(header, 22);
         int chunkCrc = getInt(header, 26);
         int payloadLength = getUnsignedShort(header, 34);
-
+        int payloadCapacity = DATA_BYTES_PER_WORD * words;
         if (sequence < 0 || totalFrames < 1 || sequence >= totalFrames
                 || originalLength < 0 || packedLength < 0
                 || payloadLength > payloadCapacity) {
             throw new IllegalArgumentException("Invalid frame metadata");
         }
+        return new DecodedHeader(sequence, totalFrames, originalLength, packedLength,
+                (flags & 1) != 0, fileCrc, chunkCrc, payloadLength, payloadCapacity,
+                version, visualSeed, quote, dataStart, words);
+    }
 
-        int[][] receivedWords = new int[wordsPerFrame][CODEWORD_BYTES];
+    public static DecodedFrame decodeFrame(int[] symbols) throws ReedSolomonException {
+        DecodedHeader header = decodeHeader(symbols);
+        int[][] receivedWords = new int[header.wordsPerFrame][CODEWORD_BYTES];
         for (int nibble = 0; nibble < CODEWORD_SYMBOLS; nibble++) {
-            for (int word = 0; word < wordsPerFrame; word++) {
-                int value = symbols[DATA_START + nibble * wordsPerFrame + word] & 0x0F;
+            for (int word = 0; word < header.wordsPerFrame; word++) {
+                int value = symbols[header.dataStart
+                        + nibble * header.wordsPerFrame + word] & 0x0F;
                 int byteIndex = nibble / 2;
-                if ((nibble & 1) == 0) {
-                    receivedWords[word][byteIndex] = value << 4;
-                } else {
-                    receivedWords[word][byteIndex] |= value;
-                }
+                if ((nibble & 1) == 0) receivedWords[word][byteIndex] = value << 4;
+                else receivedWords[word][byteIndex] |= value;
             }
         }
-
         ReedSolomonDecoder decoder = new ReedSolomonDecoder(FIELD);
-        byte[] chunk = new byte[payloadCapacity];
-        for (int word = 0; word < wordsPerFrame; word++) {
+        byte[] chunk = new byte[header.payloadCapacity];
+        for (int word = 0; word < header.wordsPerFrame; word++) {
             decoder.decode(receivedWords[word], PARITY_BYTES);
             for (int i = 0; i < DATA_BYTES_PER_WORD; i++) {
                 chunk[word * DATA_BYTES_PER_WORD + i] = (byte) receivedWords[word][i];
             }
         }
-
-        byte[] payload = Arrays.copyOf(chunk, payloadLength);
-        if (crc32(payload) != chunkCrc) {
+        byte[] payload = Arrays.copyOf(chunk, header.payloadLength);
+        if (crc32(payload) != header.chunkCrc) {
             throw new IllegalArgumentException("Frame payload checksum failed");
         }
-
-        return new DecodedFrame(sequence, totalFrames, originalLength, packedLength,
-                (flags & 1) != 0, fileCrc, payload, payloadCapacity, version);
+        return new DecodedFrame(header, payload);
     }
 
     public static int codewordCellPosition(int word, int nibbleIndex) {
@@ -231,6 +258,16 @@ public final class FramePacketCodec {
         return (value >>> 28) & 0x0F;
     }
 
+    private static byte[] readFirstCopy(int[] symbols, int byteCount) {
+        byte[] result = new byte[byteCount];
+        for (int i = 0; i < byteCount * 2; i++) {
+            int value = symbols[PILOT_CELLS + i] & 0x0F;
+            if ((i & 1) == 0) result[i / 2] = (byte) (value << 4);
+            else result[i / 2] |= (byte) value;
+        }
+        return result;
+    }
+
     private static int[] bytesToNibbles(byte[] bytes) {
         int[] result = new int[bytes.length * 2];
         for (int i = 0; i < bytes.length; i++) {
@@ -240,55 +277,71 @@ public final class FramePacketCodec {
         return result;
     }
 
+    private static int headerCrc(byte[] header) {
+        CRC32 crc = new CRC32();
+        crc.update(header, 0, 30);
+        crc.update(header, 34, header.length - 34);
+        return (int) crc.getValue();
+    }
+
     private static void putInt(byte[] target, int offset, int value) {
         ByteBuffer.wrap(target).order(ByteOrder.BIG_ENDIAN).putInt(offset, value);
     }
-
     private static int getInt(byte[] source, int offset) {
         return ByteBuffer.wrap(source).order(ByteOrder.BIG_ENDIAN).getInt(offset);
     }
-
     private static void putShort(byte[] target, int offset, int value) {
         ByteBuffer.wrap(target).order(ByteOrder.BIG_ENDIAN).putShort(offset, (short) value);
     }
-
     private static int getUnsignedShort(byte[] source, int offset) {
         return ByteBuffer.wrap(source).order(ByteOrder.BIG_ENDIAN).getShort(offset) & 0xFFFF;
     }
-
     public static int crc32(byte[] data) {
         return crc32(data, 0, data.length);
     }
-
     private static int crc32(byte[] data, int offset, int length) {
         CRC32 crc = new CRC32();
         crc.update(data, offset, length);
         return (int) crc.getValue();
     }
 
-    public static final class DecodedFrame {
-        public final int sequence;
-        public final int totalFrames;
-        public final int originalLength;
-        public final int packedLength;
+    public static class DecodedHeader {
+        public final int sequence, totalFrames, originalLength, packedLength;
         public final boolean compressed;
-        public final int fileCrc;
-        public final byte[] payload;
-        public final int payloadCapacity;
-        public final int formatVersion;
+        public final int fileCrc, chunkCrc, payloadLength, payloadCapacity, formatVersion;
+        public final int visualSeed, dataStart, wordsPerFrame;
+        public final String quote;
 
-        DecodedFrame(int sequence, int totalFrames, int originalLength, int packedLength,
-                     boolean compressed, int fileCrc, byte[] payload,
-                     int payloadCapacity, int formatVersion) {
+        DecodedHeader(int sequence, int totalFrames, int originalLength, int packedLength,
+                      boolean compressed, int fileCrc, int chunkCrc, int payloadLength,
+                      int payloadCapacity, int formatVersion, int visualSeed, String quote,
+                      int dataStart, int wordsPerFrame) {
             this.sequence = sequence;
             this.totalFrames = totalFrames;
             this.originalLength = originalLength;
             this.packedLength = packedLength;
             this.compressed = compressed;
             this.fileCrc = fileCrc;
-            this.payload = payload;
+            this.chunkCrc = chunkCrc;
+            this.payloadLength = payloadLength;
             this.payloadCapacity = payloadCapacity;
             this.formatVersion = formatVersion;
+            this.visualSeed = visualSeed;
+            this.quote = quote;
+            this.dataStart = dataStart;
+            this.wordsPerFrame = wordsPerFrame;
+        }
+    }
+
+    public static final class DecodedFrame extends DecodedHeader {
+        public final byte[] payload;
+        DecodedFrame(DecodedHeader header, byte[] payload) {
+            super(header.sequence, header.totalFrames, header.originalLength,
+                    header.packedLength, header.compressed, header.fileCrc,
+                    header.chunkCrc, header.payloadLength, header.payloadCapacity,
+                    header.formatVersion, header.visualSeed, header.quote,
+                    header.dataStart, header.wordsPerFrame);
+            this.payload = payload;
         }
     }
 }
