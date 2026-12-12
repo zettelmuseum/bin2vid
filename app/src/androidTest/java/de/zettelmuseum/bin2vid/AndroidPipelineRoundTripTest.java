@@ -1,6 +1,9 @@
 package de.zettelmuseum.bin2vid;
 
 import android.content.Context;
+import android.content.ContextWrapper;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
 import android.net.Uri;
 import android.test.InstrumentationTestCase;
 
@@ -16,7 +19,13 @@ import java.util.Random;
  */
 public final class AndroidPipelineRoundTripTest extends InstrumentationTestCase {
     public void testFullCapacityBinaryVideoBinaryRoundTrip() throws Exception {
-        Context context = getInstrumentation().getTargetContext();
+        Context targetContext = getInstrumentation().getTargetContext();
+        final Context testContext = getInstrumentation().getContext();
+        Context context = new ContextWrapper(targetContext) {
+            @Override public android.content.ContentResolver getContentResolver() {
+                return testContext.getContentResolver();
+            }
+        };
         Uri inputUri = uri("input");
         Uri videoUri = uri("video");
         Uri outputUri = uri("output");
@@ -26,9 +35,9 @@ public final class AndroidPipelineRoundTripTest extends InstrumentationTestCase 
                 * FramePacketCodec.FRAME_RATE];
         new Random(0xB2D2026L).nextBytes(source);
 
-        File input = new File(context.getCacheDir(), "roundtrip-input");
-        File video = new File(context.getCacheDir(), "roundtrip-video");
-        File output = new File(context.getCacheDir(), "roundtrip-output");
+        File input = new File(targetContext.getCacheDir(), "roundtrip-input");
+        File video = new File(targetContext.getCacheDir(), "roundtrip-video");
+        File output = new File(targetContext.getCacheDir(), "roundtrip-output");
         write(input, source);
         if (video.exists()) video.delete();
         if (output.exists()) output.delete();
@@ -44,9 +53,24 @@ public final class AndroidPipelineRoundTripTest extends InstrumentationTestCase 
         assertTrue("Recovered binary differs from source", Arrays.equals(source, recovered));
 
         // The measured rate is based on bytes actually recovered, not nominal capacity.
-        double recoveredBytesPerSecond = recovered.length;
-        assertTrue("Recovered payload is below 100,000 bytes/s",
-                recoveredBytesPerSecond >= 100000.0);
+        MediaExtractor probe = new MediaExtractor();
+        try (android.os.ParcelFileDescriptor fd = android.os.ParcelFileDescriptor.open(
+                video, android.os.ParcelFileDescriptor.MODE_READ_ONLY)) {
+            probe.setDataSource(fd.getFileDescriptor());
+            long durationUs = 0;
+            for (int i = 0; i < probe.getTrackCount(); i++) {
+                MediaFormat format = probe.getTrackFormat(i);
+                if (format.containsKey(MediaFormat.KEY_DURATION)) {
+                    durationUs = Math.max(durationUs, format.getLong(MediaFormat.KEY_DURATION));
+                }
+            }
+            assertTrue("MP4 duration is missing", durationUs > 0);
+            double recoveredBytesPerSecond = recovered.length * 1000000.0 / durationUs;
+            assertTrue("Recovered payload rate is " + recoveredBytesPerSecond + " bytes/s",
+                    recoveredBytesPerSecond >= 100000.0);
+        } finally {
+            probe.release();
+        }
     }
 
     private static Uri uri(String name) {
