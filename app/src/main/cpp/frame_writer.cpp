@@ -4,42 +4,18 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <vector>
+#include "carrier_core.h"
+
+using bin2vid::kWidth;
+using bin2vid::kHeight;
+using bin2vid::kCells;
+using bin2vid::kGridWidth;
+using bin2vid::kTile;
+using bin2vid::write_luma;
+using bin2vid::sample_luma;
 
 namespace {
-constexpr int kWidth = 1920;
-constexpr int kHeight = 1080;
-constexpr int kGridWidth = 160;
-constexpr int kGridHeight = 90;
-constexpr int kTile = 12;
-constexpr int kCells = kGridWidth * kGridHeight;
-constexpr float kAmplitude = 52.0f;
-constexpr int kCarriers[4][2] = {{0, 1}, {1, 0}, {1, 1}, {0, 2}};
-float g_basis[4][kTile][kTile];
-
-void prepare_basis() {
-    for (int k = 0; k < 4; ++k) {
-        const int u = kCarriers[k][0];
-        const int v = kCarriers[k][1];
-        double norm = 0.0;
-        for (int y = 0; y < kTile; ++y) {
-            for (int x = 0; x < kTile; ++x) {
-                const double value = std::cos(3.14159265358979323846
-                        * (x + 0.5) * u / kTile)
-                        * std::cos(3.14159265358979323846
-                        * (y + 0.5) * v / kTile);
-                g_basis[k][y][x] = static_cast<float>(value);
-                norm += value * value;
-            }
-        }
-        const float scale = static_cast<float>(1.0 / std::sqrt(norm));
-        for (int y = 0; y < kTile; ++y)
-            for (int x = 0; x < kTile; ++x) g_basis[k][y][x] *= scale;
-    }
-}
-
-inline uint8_t clamp_byte(int value) {
-    return static_cast<uint8_t>(value < 0 ? 0 : (value > 255 ? 255 : value));
-}
 
 void copy_plane(uint8_t* dst, int position, int row_stride, int pixel_stride,
                 const jbyte* src, int width, int height) {
@@ -101,40 +77,9 @@ Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWrite(
         return;
     }
 
-    prepare_basis();
-    for (int tile_y = 0; tile_y < kGridHeight; ++tile_y) {
-        for (int tile_x = 0; tile_x < kGridWidth; ++tile_x) {
-            const int cell = tile_y * kGridWidth + tile_x;
-            const uint32_t symbol = static_cast<uint32_t>(symbols[cell]) & 15u;
-            float current[4] = {0, 0, 0, 0};
-            const int origin_x = tile_x * kTile;
-            const int origin_y = tile_y * kTile;
-            for (int row = 0; row < kTile; ++row) {
-                const jbyte* src = base_y + (origin_y + row) * kWidth + origin_x;
-                for (int col = 0; col < kTile; ++col) {
-                    const float value = static_cast<uint8_t>(src[col]);
-                    for (int k = 0; k < 4; ++k)
-                        current[k] += value * g_basis[k][row][col];
-                }
-            }
-            float target[4];
-            for (int k = 0; k < 4; ++k)
-                target[k] = (symbol & (1u << k)) ? kAmplitude : -kAmplitude;
-
-            for (int row = 0; row < kTile; ++row) {
-                const int pixel_y = origin_y + row;
-                const jbyte* src = base_y + pixel_y * kWidth + origin_x;
-                uint8_t* dst = y + y_position + pixel_y * y_row_stride
-                        + origin_x * y_pixel_stride;
-                for (int col = 0; col < kTile; ++col) {
-                    float value = static_cast<uint8_t>(src[col]);
-                    for (int k = 0; k < 4; ++k)
-                        value += (target[k] - current[k]) * g_basis[k][row][col];
-                    dst[col * y_pixel_stride] = clamp_byte(static_cast<int>(std::lround(value)));
-                }
-            }
-        }
-    }
+    write_luma(y + y_position, y_row_stride, y_pixel_stride,
+            reinterpret_cast<const uint8_t*>(base_y),
+            reinterpret_cast<const int32_t*>(symbols));
 
     copy_plane(u, u_position, u_row_stride, u_pixel_stride, base_u, kWidth / 2, kHeight / 2);
     copy_plane(v, v_position, v_row_stride, v_pixel_stride, base_v, kWidth / 2, kHeight / 2);
@@ -185,43 +130,36 @@ Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSample(
         return nullptr;
     }
 
-    prepare_basis();
     auto* observed = static_cast<const uint8_t*>(pixels);
     const int observed_stride = static_cast<int>(info.stride);
-    jint decoded[kCells] = {};
-    for (int cell = 0; cell < cell_limit; ++cell) {
-        const int origin_x = (cell % kGridWidth) * kTile;
-        const int origin_y = (cell / kGridWidth) * kTile;
-        float correlations[4] = {0, 0, 0, 0};
-        for (int row = 0; row < kTile; ++row) {
-            const int offset = (origin_y + row) * observed_stride + origin_x * 4;
-            for (int col = 0; col < kTile; ++col) {
-                uint32_t actual;
-                std::memcpy(&actual, observed + offset + col * 4, sizeof(actual));
-                const int reference_index = (origin_y + row) * kWidth + origin_x + col;
-                const uint32_t expected = static_cast<uint32_t>(reference[reference_index]);
-                // AndroidBitmap RGBA_8888 bytes are R,G,B,A in memory on little-endian ARM.
-                // Bitmap.getPixels() references are Java ARGB ints, so channel order differs.
-                const int actual_y = (77 * (actual & 255)
-                        + 150 * ((actual >> 8) & 255)
-                        + 29 * ((actual >> 16) & 255)) >> 8;
-                const int expected_y = (77 * ((expected >> 16) & 255)
-                        + 150 * ((expected >> 8) & 255) + 29 * (expected & 255)) >> 8;
-                const float delta = static_cast<float>(actual_y - expected_y);
-                for (int k = 0; k < 4; ++k)
-                    correlations[k] += delta * g_basis[k][row][col];
-            }
+    const jsize pixel_count = kWidth * kHeight;
+    std::vector<uint8_t> observed_luma(pixel_count);
+    std::vector<uint8_t> reference_luma(pixel_count);
+    for (int row = 0; row < kHeight; ++row) {
+        const uint8_t* src = observed + row * observed_stride;
+        for (int col = 0; col < kWidth; ++col) {
+            uint32_t actual;
+            std::memcpy(&actual, src + col * 4, sizeof(actual));
+            const uint32_t expected = static_cast<uint32_t>(
+                    reference[row * kWidth + col]);
+            observed_luma[row * kWidth + col] = static_cast<uint8_t>(
+                    (77 * (actual & 255) + 150 * ((actual >> 8) & 255)
+                    + 29 * ((actual >> 16) & 255)) >> 8);
+            reference_luma[row * kWidth + col] = static_cast<uint8_t>(
+                    (77 * ((expected >> 16) & 255)
+                    + 150 * ((expected >> 8) & 255)
+                    + 29 * (expected & 255)) >> 8);
         }
-        int symbol = 0;
-        for (int k = 0; k < 4; ++k)
-            if (correlations[k] > 0.0f) symbol |= 1 << k;
-        decoded[cell] = symbol;
     }
+    const auto decoded = sample_luma(observed_luma.data(), kWidth,
+            reference_luma.data(), kWidth, cell_limit);
+    jint decoded_array[kCells] = {};
+    for (int i = 0; i < kCells; ++i) decoded_array[i] = decoded[i];
 
     AndroidBitmap_unlockPixels(env, bitmap);
     env->ReleaseIntArrayElements(reference_array, reference, JNI_ABORT);
     jintArray result = env->NewIntArray(kCells);
     if (result == nullptr) return nullptr;
-    env->SetIntArrayRegion(result, 0, kCells, decoded);
+    env->SetIntArrayRegion(result, 0, kCells, decoded_array);
     return result;
 }
