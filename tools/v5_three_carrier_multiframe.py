@@ -11,7 +11,8 @@ WORDS,K,N=19,223,255
 PAYLOAD=WORDS*K; CODE=WORDS*N; USED=CODE*8
 TOTAL=(H//T)*(W//T)*len(CARRIERS)
 DATA_START=64+113*2*5
-assert USED<=TOTAL
+assert DATA_START*len(CARRIERS)+USED<=TOTAL, 'header plus payload exceeds carrier grid'
+assert PAYLOAD*24>=100000, 'net payload rate below required 100,000 bytes/s'
 def basis():
  y,x=np.mgrid[0:T,0:T];out=[]
  for u,v in CARRIERS:
@@ -28,7 +29,7 @@ def encode_bits(seed,frame,rs):
  words=np.stack([np.frombuffer(bytes(rs.encode(payload[i*K:(i+1)*K])),np.uint8) for i in range(WORDS)])
  bits=np.unpackbits(words.T.copy().reshape(-1))
  grid=np.zeros(TOTAL,np.uint8);grid[DATA_START*len(CARRIERS):DATA_START*len(CARRIERS)+USED]=bits
- return payload,words,grid.reshape(H//T,W//T,4)
+ return payload,words,grid.reshape(H//T,W//T,len(CARRIERS))
 def encode_img(base,bits,B):
  # Vectorized equivalent of the native writer: update each orthogonal
  # carrier over all 14,400 tiles, avoiding millions of Python tile loops.
