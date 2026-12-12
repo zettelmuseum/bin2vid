@@ -47,7 +47,8 @@ def encode(a,b):
     c=dct(a)
     v=c[:,:,KY,KX]
     # QIM cosets: even/odd integer multiples of STEP.
-    b2=b.reshape(GH,GW)\n    target=(2*np.rint(v/(2*STEP))+b2)*STEP
+    b2=b.reshape(GH,GW)
+    target=(2*np.rint(v/(2*STEP))+b2)*STEP
     c[:,:,KY,KX]=target
     return idct(c)
 
