@@ -2,16 +2,8 @@ package de.zettelmuseum.bin2vid;
 
 import android.content.ContentResolver;
 import android.content.Context;
-import android.graphics.Bitmap;
-import android.media.Image;
-import android.media.MediaCodec;
-import android.media.MediaCodecInfo;
-import android.media.MediaExtractor;
-import android.media.MediaFormat;
-import android.media.MediaMuxer;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
-import android.graphics.Rect;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -20,25 +12,21 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.ByteBuffer;
-import java.util.Arrays;
 import java.security.SecureRandom;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
-/** Android MediaCodec/MediaMuxer bridge for the Bin2Vid frame format. */
+/** Native FFmpeg video pipeline for the Bin2Vid frame format. */
 public final class VideoPipeline {
     public interface ProgressListener {
         void onProgress(int percent, String message);
     }
 
-    private static final String MIME = "video/avc";
     private static final int BIT_RATE = 16_000_000;
     private static final int MAX_INPUT_BYTES = 64 * 1024 * 1024;
     private static final int MAX_PACKED_BYTES = MAX_INPUT_BYTES + 1024 * 1024;
-    private static final int TIMEOUT_US = 10_000;
 
     private VideoPipeline() { }
 
@@ -247,122 +235,6 @@ public final class VideoPipeline {
             offset += count;
         }
         return offset;
-    }
-
-    private static int awaitInputBuffer(MediaCodec encoder, MediaMuxer muxer,
-                                        MediaCodec.BufferInfo info, MuxerState state)
-            throws IOException {
-        long started = System.currentTimeMillis();
-        while (true) {
-            int index = encoder.dequeueInputBuffer(TIMEOUT_US);
-            if (index >= 0) {
-                return index;
-            }
-            drainAvailable(encoder, muxer, info, state);
-            if (System.currentTimeMillis() - started > 60_000L) {
-                throw new IOException("Zeitüberschreitung beim Video-Encoder.");
-            }
-        }
-    }
-
-    private static void startMuxerIfNeeded(MediaCodec encoder, MediaMuxer muxer,
-                                           MuxerState state) throws IOException {
-        if (state.started) {
-            throw new IOException("Unerwarteter Wechsel des Encoder-Formats.");
-        }
-        state.trackIndex = muxer.addTrack(encoder.getOutputFormat());
-        muxer.start();
-        state.started = true;
-    }
-
-    private static void drainAvailable(MediaCodec encoder, MediaMuxer muxer,
-                                       MediaCodec.BufferInfo info, MuxerState state)
-            throws IOException {
-        while (true) {
-            int result = encoder.dequeueOutputBuffer(info, 0);
-            if (result == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                break;
-            } else if (result == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                startMuxerIfNeeded(encoder, muxer, state);
-            } else if (result >= 0) {
-                ByteBuffer encoded = encoder.getOutputBuffer(result);
-                if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
-                    info.size = 0;
-                }
-                if (encoded != null && info.size > 0) {
-                    if (!state.started) {
-                        throw new IOException("Der Encoder lieferte Daten vor dem MP4-Format.");
-                    }
-                    encoded.position(info.offset);
-                    encoded.limit(info.offset + info.size);
-                    muxer.writeSampleData(state.trackIndex, encoded, info);
-                }
-                encoder.releaseOutputBuffer(result, false);
-            }
-        }
-    }
-
-    private static final class MuxerState {
-        boolean started;
-        int trackIndex = -1;
-    }
-
-    private static Bitmap imageToBitmap(Image image) throws IOException {
-        if (image.getFormat() != android.graphics.ImageFormat.YUV_420_888) {
-            throw new IOException("Nicht unterstütztes Decoder-Bildformat: " + image.getFormat());
-        }
-        Image.Plane[] planes = image.getPlanes();
-        if (planes.length < 3) {
-            throw new IOException("Der Decoder liefert keine drei YUV-Ebenen.");
-        }
-        Rect crop = image.getCropRect();
-        int width = crop.width();
-        int height = crop.height();
-        if (width <= 0 || height <= 0) {
-            throw new IOException("Leeres Decoder-Bild.");
-        }
-
-        ByteBuffer yBuffer = planes[0].getBuffer();
-        ByteBuffer uBuffer = planes[1].getBuffer();
-        ByteBuffer vBuffer = planes[2].getBuffer();
-        int yBase = yBuffer.position();
-        int uBase = uBuffer.position();
-        int vBase = vBuffer.position();
-        int[] pixels = new int[width * height];
-
-        for (int y = 0; y < height; y++) {
-            int sourceY = crop.top + y;
-            for (int x = 0; x < width; x++) {
-                int sourceX = crop.left + x;
-                int yi = yBase + sourceY * planes[0].getRowStride()
-                        + sourceX * planes[0].getPixelStride();
-                int ui = uBase + (sourceY / 2) * planes[1].getRowStride()
-                        + (sourceX / 2) * planes[1].getPixelStride();
-                int vi = vBase + (sourceY / 2) * planes[2].getRowStride()
-                        + (sourceX / 2) * planes[2].getPixelStride();
-                int yy = yBuffer.get(yi) & 0xFF;
-                int uu = uBuffer.get(ui) & 0xFF;
-                int vv = vBuffer.get(vi) & 0xFF;
-
-                int c = Math.max(0, yy - 16);
-                int d = uu - 128;
-                int e = vv - 128;
-                int red = clamp((298 * c + 409 * e + 128) >> 8);
-                int green = clamp((298 * c - 100 * d - 208 * e + 128) >> 8);
-                int blue = clamp((298 * c + 516 * d + 128) >> 8);
-                pixels[y * width + x] = 0xFF000000
-                        | (red << 16) | (green << 8) | blue;
-            }
-        }
-
-        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        bitmap.setPixels(pixels, 0, width, 0, 0, width, height);
-        Arrays.fill(pixels, 0);
-        return bitmap;
-    }
-
-    private static int clamp(int value) {
-        return value < 0 ? 0 : (value > 255 ? 255 : value);
     }
 
     private static byte[] readLimited(InputStream input, int limit) throws IOException {
