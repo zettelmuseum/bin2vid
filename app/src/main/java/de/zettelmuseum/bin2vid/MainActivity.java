@@ -90,10 +90,10 @@ public class MainActivity extends Activity {
         root.addView(status, matchWrap());
 
         TextView details = new TextView(this);
-        details.setText("Die Videodatei enthält wiederholte, fehlerkorrigierte Datenblöcke. "
+        details.setText("Die Videodatei besteht aus abstrakten Farbverläufen mit feiner Textur und redundanter Fehlerkorrektur. "
                 + "Normale Neukomprimierung kann überstanden werden; Beschneiden, Drehen, "
                 + "starke Filter oder sehr geringe Qualität können die Wiederherstellung verhindern. "
-                + "Das vollständige Video unverändert im Bildausschnitt behalten.");
+                + "Das vollständige Video im Bildausschnitt behalten.");
         details.setTextColor(Color.rgb(133, 151, 169));
         details.setTextSize(12);
         details.setGravity(Gravity.CENTER);
