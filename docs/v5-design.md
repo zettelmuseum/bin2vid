@@ -97,3 +97,22 @@ The matched-filter probe completed successfully on GitHub Actions. At 18-level c
 This is a useful diagnostic but **not a successful v5 robustness result**. In particular, the 720p+frame-rate conversion profile is far beyond what the proposed RS budget can correct. The carrier also remains visibly patterned in the grayscale test image; no quote or finished artwork is included yet. A follow-up amplitude-24 run is being used to test whether a stronger signal materially improves the downscaled profile without unacceptable clipping or visual contrast.
 
 The test currently uses a known reference image for sampling. A real decoder must recover synchronization and reference/background estimates from the video itself; this probe does not establish that capability. Its nominal 165,888 raw bytes/s is only an uncoded modulation ceiling, not usable throughput.
+
+
+## Measurement: carrier amplitude 24 (2026-12-12)
+
+The amplitude-24 run completed successfully. The uncoded errors in its single sampled frame were:
+
+| Transform | Symbol errors / 9,216 |
+|---|---:|
+| JPEG | 0 |
+| H.264 1080p, 2 Mbit/s | 0 |
+| VP9 1080p, 2 Mbit/s | 0 |
+| H.264 720p, 900 kbit/s | 36 |
+| H.264 720p, 900 kbit/s, 30 fps output | 372 |
+
+This is a clear improvement over amplitude 18 (167 and 1,018 errors in the two 720p profiles), but it does not yet establish the required robustness. The 30-fps test is currently a single static frame, so it tests resampling/encoding rather than temporal frame synchronization. The probe also has the original reference image available to the decoder, no packet framing, no FEC, no lost-frame recovery and no blind synchronization.
+
+Visual inspection of `carrier-master.png` confirms that the current per-cell carrier is plainly visible as a regular dotted texture. That fails the visual requirement. Amplitude 24 also increases luma modulation and may reduce headroom on other backgrounds. It is not suitable to merge into the app.
+
+**Decision:** keep this as a measurement harness only. Do not treat 139 KB/s as achieved throughput. The next candidate needs a carrier whose energy is spread across larger spatial regions (with distributed pilot/reference recovery), and a genuinely multi-frame test clip with seeded palettes, quote overlay, dropped frames and independent decode. Until then, the current 8-PSK-per-cell design is not accepted.
