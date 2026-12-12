@@ -248,3 +248,94 @@ Java_de_zettelmuseum_bin2vid_NativeFramePacketCodec_nativeDecodePayload(
         return nullptr;
     }
 }
+
+
+extern "C" JNIEXPORT void JNICALL
+Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWriteRaw(
+        JNIEnv* env, jclass, jbyteArray yuv_array,
+        jbyteArray base_y_array, jbyteArray base_u_array,
+        jbyteArray base_v_array, jintArray symbols_array) {
+    constexpr int y_size = kWidth * kHeight;
+    constexpr int chroma_size = (kWidth / 2) * (kHeight / 2);
+    if (yuv_array == nullptr || base_y_array == nullptr
+            || base_u_array == nullptr || base_v_array == nullptr
+            || symbols_array == nullptr
+            || env->GetArrayLength(yuv_array) != y_size + 2 * chroma_size
+            || env->GetArrayLength(base_y_array) != y_size
+            || env->GetArrayLength(base_u_array) != chroma_size
+            || env->GetArrayLength(base_v_array) != chroma_size
+            || env->GetArrayLength(symbols_array) != kCells) {
+        throw_io(env, "Ungültige Dimensionen für den rohen YUV420-Frame.");
+        return;
+    }
+    jbyte* output = env->GetByteArrayElements(yuv_array, nullptr);
+    jbyte* base_y = env->GetByteArrayElements(base_y_array, nullptr);
+    jbyte* base_u = env->GetByteArrayElements(base_u_array, nullptr);
+    jbyte* base_v = env->GetByteArrayElements(base_v_array, nullptr);
+    jint* symbols = env->GetIntArrayElements(symbols_array, nullptr);
+    if (output == nullptr || base_y == nullptr || base_u == nullptr
+            || base_v == nullptr || symbols == nullptr) {
+        if (symbols) env->ReleaseIntArrayElements(symbols_array, symbols, JNI_ABORT);
+        if (base_v) env->ReleaseByteArrayElements(base_v_array, base_v, JNI_ABORT);
+        if (base_u) env->ReleaseByteArrayElements(base_u_array, base_u, JNI_ABORT);
+        if (base_y) env->ReleaseByteArrayElements(base_y_array, base_y, JNI_ABORT);
+        if (output) env->ReleaseByteArrayElements(yuv_array, output, JNI_ABORT);
+        throw_io(env, "Nicht genügend Speicher für den rohen YUV420-Frame.");
+        return;
+    }
+    write_luma(reinterpret_cast<uint8_t*>(output), kWidth, 1,
+            reinterpret_cast<const uint8_t*>(base_y),
+            reinterpret_cast<const int32_t*>(symbols));
+    std::memcpy(output + y_size, base_u, chroma_size);
+    std::memcpy(output + y_size + chroma_size, base_v, chroma_size);
+    env->ReleaseIntArrayElements(symbols_array, symbols, JNI_ABORT);
+    env->ReleaseByteArrayElements(base_v_array, base_v, JNI_ABORT);
+    env->ReleaseByteArrayElements(base_u_array, base_u, JNI_ABORT);
+    env->ReleaseByteArrayElements(base_y_array, base_y, JNI_ABORT);
+    env->ReleaseByteArrayElements(yuv_array, output, 0);
+}
+
+extern "C" JNIEXPORT jintArray JNICALL
+Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSampleRgb(
+        JNIEnv* env, jclass, jbyteArray rgb_array,
+        jintArray reference_array, jint cell_limit) {
+    constexpr int pixel_count = kWidth * kHeight;
+    if (rgb_array == nullptr || reference_array == nullptr
+            || env->GetArrayLength(rgb_array) != pixel_count * 3
+            || env->GetArrayLength(reference_array) != pixel_count
+            || cell_limit < 1 || cell_limit > kCells) {
+        throw_io(env, "Ungültige RGB24-Dimensionen für den nativen Frame-Decoder.");
+        return nullptr;
+    }
+    jbyte* rgb = env->GetByteArrayElements(rgb_array, nullptr);
+    jint* reference = env->GetIntArrayElements(reference_array, nullptr);
+    if (rgb == nullptr || reference == nullptr) {
+        if (reference) env->ReleaseIntArrayElements(reference_array, reference, JNI_ABORT);
+        if (rgb) env->ReleaseByteArrayElements(rgb_array, rgb, JNI_ABORT);
+        throw_io(env, "Nicht genügend Speicher für den nativen RGB24-Decoder.");
+        return nullptr;
+    }
+    std::vector<uint8_t> observed_luma(pixel_count);
+    std::vector<uint8_t> reference_luma(pixel_count);
+    for (int i = 0; i < pixel_count; ++i) {
+        const int red = static_cast<uint8_t>(rgb[i * 3]);
+        const int green = static_cast<uint8_t>(rgb[i * 3 + 1]);
+        const int blue = static_cast<uint8_t>(rgb[i * 3 + 2]);
+        const uint32_t argb = static_cast<uint32_t>(reference[i]);
+        observed_luma[i] = static_cast<uint8_t>(
+                (77 * red + 150 * green + 29 * blue) >> 8);
+        reference_luma[i] = static_cast<uint8_t>(
+                (77 * ((argb >> 16) & 255)
+                + 150 * ((argb >> 8) & 255)
+                + 29 * (argb & 255)) >> 8);
+    }
+    const auto decoded = sample_luma(observed_luma.data(), kWidth,
+            reference_luma.data(), kWidth, cell_limit);
+    env->ReleaseIntArrayElements(reference_array, reference, JNI_ABORT);
+    env->ReleaseByteArrayElements(rgb_array, rgb, JNI_ABORT);
+    jintArray result = env->NewIntArray(kCells);
+    if (result == nullptr) return nullptr;
+    env->SetIntArrayRegion(result, 0, kCells,
+            reinterpret_cast<const jint*>(decoded.data()));
+    return result;
+}
