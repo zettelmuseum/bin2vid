@@ -63,11 +63,8 @@ public final class VideoPipeline {
                 ? "Datei komprimiert; MP4 wird erzeugt …"
                 : "Datei ist bereits kompakt; MP4 wird erzeugt …");
 
-        ParcelFileDescriptor output = resolver.openFileDescriptor(outputUri, "rw");
-        if (output == null) {
-            throw new IOException("Die MP4-Zieldatei kann nicht geöffnet werden.");
-        }
-
+        File temporaryMp4 = File.createTempFile("bin2vid-video-", ".mp4",
+                context.getCacheDir());
         MediaCodec encoder = null;
         MediaMuxer muxer = null;
         MuxerState muxerState = new MuxerState();
@@ -83,7 +80,7 @@ public final class VideoPipeline {
             encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             encoder.start();
 
-            muxer = new MediaMuxer(output.getFileDescriptor(),
+            muxer = new MediaMuxer(temporaryMp4.getAbsolutePath(),
                     MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
 
             MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
@@ -158,7 +155,7 @@ public final class VideoPipeline {
             if (!muxerState.started) {
                 throw new IOException("Es wurden keine MP4-Videodaten erzeugt.");
             }
-            notify(listener, 100, "MP4 wurde erstellt.");
+            notify(listener, 94, "MP4 wird in den Zielordner kopiert …");
         } finally {
             if (encoder != null) {
                 try { encoder.stop(); } catch (Exception ignored) { }
@@ -172,8 +169,20 @@ public final class VideoPipeline {
                 } catch (Exception ignored) { }
                 muxer.release();
             }
-            output.close();
         }
+
+        try (InputStream videoInput = new FileInputStream(temporaryMp4);
+             OutputStream destination = resolver.openOutputStream(outputUri, "wt")) {
+            if (destination == null) {
+                throw new IOException("Die MP4-Zieldatei kann nicht geöffnet werden.");
+            }
+            copy(videoInput, destination);
+            destination.flush();
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            temporaryMp4.delete();
+        }
+        notify(listener, 100, "MP4 wurde erstellt.");
     }
 
     public static void decode(Context context, Uri inputUri, Uri outputUri,
