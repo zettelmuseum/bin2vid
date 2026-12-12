@@ -12,6 +12,7 @@ on:
       - "tools/v5_tile12_multiframe_v4.py"
       - "tools/v5_temporal_pair_probe.py"
       - "tools/v5_aesthetic_carrier_probe.py"
+      - "tools/v5_three_carrier_multiframe.py"
       - "tools/v5_artwork_gallery.py"
       - ".github/workflows/v5-probe.yml"
   workflow_dispatch:
@@ -51,6 +52,8 @@ jobs:
         run: python3 tools/v5_tile12_multiframe_v4.py
       - name: Run 60 fps paired-frame temporal redundancy test
         run: python3 tools/v5_temporal_pair_probe.py
+      - name: Test 3-carrier 101,688 bytes/s production-header profile
+        run: python3 tools/v5_three_carrier_multiframe.py
       - name: Test full-frame aesthetic artwork and quote carrier
         run: python3 tools/v5_aesthetic_carrier_probe.py
       - name: Generate artwork and quote gallery
@@ -88,6 +91,7 @@ jobs:
             v5-tile12-multiframe-v4/
             v5-temporal-pairs/
             v5-aesthetic-carrier/
+            v5-three-carrier-multiframe/
             v5-art-gallery/
           if-no-files-found: warn
           retention-days: 3
