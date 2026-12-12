@@ -59,7 +59,9 @@ public class FramePacketCodecTest {
         byte[] source = new byte[] { 1, 2, 3 };
         int[] symbols = FramePacketCodec.encodeFrame(0, 1, 3, 3,
                 false, crc(source), source, 0, source.length);
-        for (int copy = 0; copy < FramePacketCodec.HEADER_REPETITIONS; copy++) {\n            symbols[FramePacketCodec.PILOT_CELLS + copy * FramePacketCodec.HEADER_SYMBOLS + 8] ^= 1;\n        }
+        for (int copy = 0; copy < FramePacketCodec.HEADER_REPETITIONS; copy++) {
+            symbols[FramePacketCodec.PILOT_CELLS + copy * FramePacketCodec.HEADER_SYMBOLS + 8] ^= 1;
+        }
         try {
             FramePacketCodec.decodeFrame(symbols);
             fail("Expected invalid header");
