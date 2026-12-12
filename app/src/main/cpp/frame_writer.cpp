@@ -4,7 +4,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <string>
+#include <stdexcept>
 #include <vector>
+#include "artwork_core.h"
 #include "carrier_core.h"
 #include "packet_codec.h"
 
@@ -38,7 +41,78 @@ void throw_io(JNIEnv* env, const char* message) {
     jclass cls = env->FindClass("java/io/IOException");
     if (cls != nullptr) env->ThrowNew(cls, message);
 }
+std::string from_java_string(JNIEnv* env, jstring value) {
+    if (value == nullptr) return {};
+    const char* chars = env->GetStringUTFChars(value, nullptr);
+    if (chars == nullptr) return {};
+    std::string result(chars);
+    env->ReleaseStringUTFChars(value, chars);
+    return result;
+}
+jintArray render_reference(JNIEnv* env, const std::string& quote,
+                           jint seed, const std::string& font_path) {
+    try {
+        const auto pixels = bin2vid::render_artwork(
+                quote, static_cast<uint32_t>(seed), font_path);
+        if (pixels.size() != static_cast<size_t>(kWidth) * kHeight) {
+            throw_io(env, "Native artwork renderer returned invalid dimensions.");
+            return nullptr;
+        }
+        jintArray result = env->NewIntArray(kWidth * kHeight);
+        if (result == nullptr) return nullptr;
+        env->SetIntArrayRegion(result, 0, kWidth * kHeight,
+                reinterpret_cast<const jint*>(pixels.data()));
+        return result;
+    } catch (const std::exception& error) {
+        throw_io(env, error.what());
+        return nullptr;
+    }
+}
 } // namespace
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_de_zettelmuseum_bin2vid_NativeArtwork_nativePrepareBase(
+        JNIEnv* env, jclass, jstring quote_string, jint seed, jstring font_string) {
+    const std::string quote = from_java_string(env, quote_string);
+    const std::string font_path = from_java_string(env, font_string);
+    try {
+        const auto pixels = bin2vid::render_artwork(
+                quote, static_cast<uint32_t>(seed), font_path);
+        std::vector<uint8_t> y, remainder, u, v;
+        bin2vid::artwork_to_yuv(pixels, y, remainder, u, v);
+        const jsize packed_size = static_cast<jsize>(
+                y.size() + remainder.size() + u.size() + v.size());
+        jbyteArray result = env->NewByteArray(packed_size);
+        if (result == nullptr) return nullptr;
+        jsize offset = 0;
+        env->SetByteArrayRegion(result, offset, static_cast<jsize>(y.size()),
+                reinterpret_cast<const jbyte*>(y.data()));
+        offset += static_cast<jsize>(y.size());
+        env->SetByteArrayRegion(result, offset, static_cast<jsize>(remainder.size()),
+                reinterpret_cast<const jbyte*>(remainder.data()));
+        offset += static_cast<jsize>(remainder.size());
+        env->SetByteArrayRegion(result, offset, static_cast<jsize>(u.size()),
+                reinterpret_cast<const jbyte*>(u.data()));
+        offset += static_cast<jsize>(u.size());
+        env->SetByteArrayRegion(result, offset, static_cast<jsize>(v.size()),
+                reinterpret_cast<const jbyte*>(v.data()));
+        return result;
+    } catch (const std::exception& error) {
+        throw_io(env, error.what());
+        return nullptr;
+    }
+}
+extern "C" JNIEXPORT jintArray JNICALL
+Java_de_zettelmuseum_bin2vid_NativeArtwork_nativeRenderReference(
+        JNIEnv* env, jclass, jstring quote_string, jint seed, jstring font_string) {
+    return render_reference(env, from_java_string(env, quote_string),
+            seed, from_java_string(env, font_string));
+}
+extern "C" JNIEXPORT jintArray JNICALL
+Java_de_zettelmuseum_bin2vid_NativeArtwork_nativeRenderBootstrap(
+        JNIEnv* env, jclass, jstring font_string) {
+    return render_reference(env, std::string(), 0, from_java_string(env, font_string));
+}
 
 extern "C" JNIEXPORT void JNICALL
 Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWrite(
@@ -46,8 +120,10 @@ Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWrite(
         jobject y_buffer, jint y_position, jint y_row_stride, jint y_pixel_stride,
         jobject u_buffer, jint u_position, jint u_row_stride, jint u_pixel_stride,
         jobject v_buffer, jint v_position, jint v_row_stride, jint v_pixel_stride,
-        jbyteArray base_y_array, jbyteArray remainder_array,
-        jbyteArray base_u_array, jbyteArray base_v_array, jintArray symbols_array) {
+        jbyteArray packed_base_array, jintArray symbols_array) {
+    constexpr int y_size = kWidth * kHeight;
+    constexpr int chroma_size = (kWidth / 2) * (kHeight / 2);
+    constexpr int packed_size = y_size * 2 + chroma_size * 2;
     auto* y = static_cast<uint8_t*>(env->GetDirectBufferAddress(y_buffer));
     auto* u = static_cast<uint8_t*>(env->GetDirectBufferAddress(u_buffer));
     auto* v = static_cast<uint8_t*>(env->GetDirectBufferAddress(v_buffer));
@@ -61,37 +137,35 @@ Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWrite(
         throw_io(env, "Ungültige YUV-Zeilen- oder Pixelabstände.");
         return;
     }
-
-    jbyte* base_y = static_cast<jbyte*>(env->GetPrimitiveArrayCritical(base_y_array, nullptr));
-    jbyte* remainder = static_cast<jbyte*>(env->GetPrimitiveArrayCritical(remainder_array, nullptr));
-    jbyte* base_u = static_cast<jbyte*>(env->GetPrimitiveArrayCritical(base_u_array, nullptr));
-    jbyte* base_v = static_cast<jbyte*>(env->GetPrimitiveArrayCritical(base_v_array, nullptr));
-    jint* symbols = static_cast<jint*>(env->GetPrimitiveArrayCritical(symbols_array, nullptr));
-    if (base_y == nullptr || remainder == nullptr || base_u == nullptr
-            || base_v == nullptr || symbols == nullptr) {
+    if (packed_base_array == nullptr || symbols_array == nullptr
+            || env->GetArrayLength(packed_base_array) != packed_size
+            || env->GetArrayLength(symbols_array) != kCells) {
+        throw_io(env, "Ungültige Dimensionen für die native YUV-Basis.");
+        return;
+    }
+    jbyte* packed = static_cast<jbyte*>(
+            env->GetPrimitiveArrayCritical(packed_base_array, nullptr));
+    jint* symbols = static_cast<jint*>(
+            env->GetPrimitiveArrayCritical(symbols_array, nullptr));
+    if (packed == nullptr || symbols == nullptr) {
         if (symbols) env->ReleasePrimitiveArrayCritical(symbols_array, symbols, JNI_ABORT);
-        if (base_v) env->ReleasePrimitiveArrayCritical(base_v_array, base_v, JNI_ABORT);
-        if (base_u) env->ReleasePrimitiveArrayCritical(base_u_array, base_u, JNI_ABORT);
-        if (remainder) env->ReleasePrimitiveArrayCritical(remainder_array, remainder, JNI_ABORT);
-        if (base_y) env->ReleasePrimitiveArrayCritical(base_y_array, base_y, JNI_ABORT);
+        if (packed) env->ReleasePrimitiveArrayCritical(packed_base_array, packed, JNI_ABORT);
         throw_io(env, "Nicht genügend Speicher für die native Bildkodierung.");
         return;
     }
-
+    const jbyte* base_y = packed;
+    const jbyte* base_u = packed + y_size * 2;
+    const jbyte* base_v = base_u + chroma_size;
     write_luma(y + y_position, y_row_stride, y_pixel_stride,
             reinterpret_cast<const uint8_t*>(base_y),
             reinterpret_cast<const int32_t*>(symbols));
-
-    copy_plane(u, u_position, u_row_stride, u_pixel_stride, base_u, kWidth / 2, kHeight / 2);
-    copy_plane(v, v_position, v_row_stride, v_pixel_stride, base_v, kWidth / 2, kHeight / 2);
-
+    copy_plane(u, u_position, u_row_stride, u_pixel_stride,
+            base_u, kWidth / 2, kHeight / 2);
+    copy_plane(v, v_position, v_row_stride, v_pixel_stride,
+            base_v, kWidth / 2, kHeight / 2);
     env->ReleasePrimitiveArrayCritical(symbols_array, symbols, JNI_ABORT);
-    env->ReleasePrimitiveArrayCritical(base_v_array, base_v, JNI_ABORT);
-    env->ReleasePrimitiveArrayCritical(base_u_array, base_u, JNI_ABORT);
-    env->ReleasePrimitiveArrayCritical(remainder_array, remainder, JNI_ABORT);
-    env->ReleasePrimitiveArrayCritical(base_y_array, base_y, JNI_ABORT);
+    env->ReleasePrimitiveArrayCritical(packed_base_array, packed, JNI_ABORT);
 }
-
 
 extern "C" JNIEXPORT jintArray JNICALL
 Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSample(
@@ -253,45 +327,37 @@ Java_de_zettelmuseum_bin2vid_NativeFramePacketCodec_nativeDecodePayload(
 extern "C" JNIEXPORT void JNICALL
 Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWriteRaw(
         JNIEnv* env, jclass, jbyteArray yuv_array,
-        jbyteArray base_y_array, jbyteArray base_u_array,
-        jbyteArray base_v_array, jintArray symbols_array) {
+        jbyteArray packed_base_array, jintArray symbols_array) {
     constexpr int y_size = kWidth * kHeight;
     constexpr int chroma_size = (kWidth / 2) * (kHeight / 2);
-    if (yuv_array == nullptr || base_y_array == nullptr
-            || base_u_array == nullptr || base_v_array == nullptr
-            || symbols_array == nullptr
+    constexpr int packed_size = y_size * 2 + chroma_size * 2;
+    if (yuv_array == nullptr || packed_base_array == nullptr || symbols_array == nullptr
             || env->GetArrayLength(yuv_array) != y_size + 2 * chroma_size
-            || env->GetArrayLength(base_y_array) != y_size
-            || env->GetArrayLength(base_u_array) != chroma_size
-            || env->GetArrayLength(base_v_array) != chroma_size
+            || env->GetArrayLength(packed_base_array) != packed_size
             || env->GetArrayLength(symbols_array) != kCells) {
         throw_io(env, "Ungültige Dimensionen für den rohen YUV420-Frame.");
         return;
     }
     jbyte* output = env->GetByteArrayElements(yuv_array, nullptr);
-    jbyte* base_y = env->GetByteArrayElements(base_y_array, nullptr);
-    jbyte* base_u = env->GetByteArrayElements(base_u_array, nullptr);
-    jbyte* base_v = env->GetByteArrayElements(base_v_array, nullptr);
+    jbyte* packed = env->GetByteArrayElements(packed_base_array, nullptr);
     jint* symbols = env->GetIntArrayElements(symbols_array, nullptr);
-    if (output == nullptr || base_y == nullptr || base_u == nullptr
-            || base_v == nullptr || symbols == nullptr) {
+    if (output == nullptr || packed == nullptr || symbols == nullptr) {
         if (symbols) env->ReleaseIntArrayElements(symbols_array, symbols, JNI_ABORT);
-        if (base_v) env->ReleaseByteArrayElements(base_v_array, base_v, JNI_ABORT);
-        if (base_u) env->ReleaseByteArrayElements(base_u_array, base_u, JNI_ABORT);
-        if (base_y) env->ReleaseByteArrayElements(base_y_array, base_y, JNI_ABORT);
+        if (packed) env->ReleaseByteArrayElements(packed_base_array, packed, JNI_ABORT);
         if (output) env->ReleaseByteArrayElements(yuv_array, output, JNI_ABORT);
         throw_io(env, "Nicht genügend Speicher für den rohen YUV420-Frame.");
         return;
     }
+    const jbyte* base_y = packed;
+    const jbyte* base_u = packed + y_size * 2;
+    const jbyte* base_v = base_u + chroma_size;
     write_luma(reinterpret_cast<uint8_t*>(output), kWidth, 1,
             reinterpret_cast<const uint8_t*>(base_y),
             reinterpret_cast<const int32_t*>(symbols));
     std::memcpy(output + y_size, base_u, chroma_size);
     std::memcpy(output + y_size + chroma_size, base_v, chroma_size);
     env->ReleaseIntArrayElements(symbols_array, symbols, JNI_ABORT);
-    env->ReleaseByteArrayElements(base_v_array, base_v, JNI_ABORT);
-    env->ReleaseByteArrayElements(base_u_array, base_u, JNI_ABORT);
-    env->ReleaseByteArrayElements(base_y_array, base_y, JNI_ABORT);
+    env->ReleaseByteArrayElements(packed_base_array, packed, JNI_ABORT);
     env->ReleaseByteArrayElements(yuv_array, output, 0);
 }
 
