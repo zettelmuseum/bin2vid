@@ -51,7 +51,7 @@ def decode(img,B):
     h,w=img.shape
     if (h,w)!=(H,W):
       img=np.asarray(Image.fromarray(img).resize((W,H),Image.Resampling.BICUBIC))
-    a=img.astype(np.float32).reshape(H//T,T,W//T,T)
+    a=img.astype(np.float32).reshape(H//T,T,W//T,T).transpose(0,2,1,3)
     vals=[]
     for p in B:
       vals.append(np.einsum('ij,ayxij->ayx',p,a,optimize=True))
