@@ -52,15 +52,8 @@ inline void write_luma(uint8_t* output, int row_stride, int pixel_stride,
         for (int tx = 0; tx < kGridWidth; ++tx) {
             const int cell = ty * kGridWidth + tx;
             const uint32_t symbol = static_cast<uint32_t>(symbols[cell]) & 15u;
-            float current[4] = {0, 0, 0, 0};
             const int ox = tx * kTile;
             const int oy = ty * kTile;
-            for (int row = 0; row < kTile; ++row) {
-                const uint8_t* src = reference + (oy + row) * kWidth + ox;
-                for (int col = 0; col < kTile; ++col)
-                    for (int k = 0; k < 4; ++k)
-                        current[k] += src[col] * b[k][row][col];
-            }
             float target[4];
             for (int k = 0; k < 4; ++k)
                 target[k] = (symbol & (1u << k)) ? kAmplitude : -kAmplitude;
@@ -70,8 +63,11 @@ inline void write_luma(uint8_t* output, int row_stride, int pixel_stride,
                 uint8_t* dst = output + py * row_stride + ox * pixel_stride;
                 for (int col = 0; col < kTile; ++col) {
                     float v = src[col];
+                    // The decoder correlates (observed - reference), so encode
+                    // the signed carrier delta directly rather than forcing the
+                    // absolute image coefficient to a target value.
                     for (int k = 0; k < 4; ++k)
-                        v += (target[k] - current[k]) * b[k][row][col];
+                        v += target[k] * b[k][row][col];
                     dst[col * pixel_stride] =
                             clamp_byte(static_cast<int>(std::lround(v)));
                 }
