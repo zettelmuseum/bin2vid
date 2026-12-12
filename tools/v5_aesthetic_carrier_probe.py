@@ -64,11 +64,17 @@ def embed(rgb, bits, B):
  out=np.clip(rgb+delta[:,:,None],0,255).astype(np.uint8)
  return out
 
+def native_luma(rgb):
+ # Exact integer luma expression used by frame_writer.cpp/nativeSample.
+ a=np.asarray(rgb,dtype=np.uint16)
+ return ((77*a[:,:,0]+150*a[:,:,1]+29*a[:,:,2])>>8).astype(np.float32)
+
 def decode(img,reference,B):
- # Match the Android reader: correlate the decoded frame against its exact
- # seeded artwork/quote reference, not against absolute image brightness.
- gray=np.asarray(Image.fromarray(img).convert("L").resize((W,H),Image.Resampling.BICUBIC)).astype(np.float32)
- ref=np.asarray(Image.fromarray(reference).convert("L"),dtype=np.float32)
+ # Match NativeFrameReader: Android bilinear bitmap normalization, then
+ # integer RGB luma difference against the exact per-video reference.
+ normalized=np.asarray(Image.fromarray(img).resize((W,H),Image.Resampling.BILINEAR))
+ gray=native_luma(normalized)
+ ref=native_luma(reference)
  residual=gray-ref
  a=residual.reshape(H//T,T,W//T,T).transpose(0,2,1,3)
  recovered=(np.stack([np.einsum("ij,xyij->xy",p,a,optimize=True) for p in B],-1)>0).astype(np.uint8).reshape(-1)
