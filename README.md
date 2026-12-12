@@ -1,33 +1,33 @@
 # Bin2Vid
 
-Offline Android app that stores a binary file inside an H.264 MP4 and reconstructs it from the video. The video also displays a user-entered quote in a separate footer.
+Offline Android app that stores a binary file inside an H.264 MP4 and reconstructs it from the video. A user-entered quote is displayed in large lettering at the centre of the artwork.
 
-## Current format (v3)
+## Format v4
 
 - 1920 × 1080 H.264 at 24 fps.
-- The upper 960 pixels carry the frame data in a 128 × 64 array of 15-pixel patches. The lower 120 pixels are reserved for the quote.
-- Each patch carries four bits through two orthogonal luminance-phase components.
-- 15 Reed–Solomon RS(255,223) codewords per frame (32 parity bytes per codeword), spatially interleaved.
-- 36-byte frame header repeated three times; frame and file CRCs.
-- 3,345 bytes of packed file data per video frame. With one data frame per 1/24 second, nominal throughput is 80,280 bytes/s (about 78.4 KiB/s) before optional DEFLATE savings.
-- The footer quote is rendered as two centered lines when needed. It never overlaps the cells used by the v3 data packet.
-- The decoder continues to support earlier v2 videos that do not contain the quote footer.
+- The full 128 × 72 grid of 15-pixel patches carries data. The quote does not reserve or blank out any area.
+- Each patch carries four bits through two orthogonal luminance-phase components. The carrier is written over the quote glyphs as well as the background.
+- 16 Reed–Solomon RS(255,223) codewords per frame (32 parity bytes per codeword), spatially interleaved.
+- 113-byte header repeated three times. It stores frame metadata, the quote (up to 72 UTF-8 bytes), and a random artwork seed. Header checksum and file CRCs are included.
+- 3,568 bytes of packed file data per video frame. At 24 fps, nominal throughput is 85,632 bytes/s (about 83.6 KiB/s) before optional DEFLATE savings.
+- Each output video gets a different deterministic random-art seed. The decoder reads the repeated header from a small invariant bootstrap area, then reconstructs the exact seeded artwork and quote before decoding the full frame.
+- The decoder continues to support earlier v2 and v3 videos.
 
 ## Encoding performance
 
-The encoder now prepares the quote artwork and its YUV representation once. Each data frame is written directly into the MediaCodec YUV input image. The previous pipeline created an RGB bitmap and converted the full frame to YUV twice for every packet, even though the second image was identical. Phase-delta patterns are also precomputed instead of recalculating trigonometric functions for every pixel.
+The quote artwork and YUV planes are prepared once per video, not once per frame. The old pipeline created a full RGB bitmap and converted the image to YUV repeatedly, including an identical duplicate frame. The new path writes the luma base in bulk and adds the phase carrier directly to the encoder's YUV input image. Per-symbol temporary arrays have also been removed.
 
-The v3 format no longer duplicates every complete data frame. This increases nominal payload throughput from about 45,492 bytes/s in v2 to 80,280 bytes/s in v3 (about 76% more). The trade-off is that an entirely lost video frame cannot be recovered from a duplicate; Reed–Solomon still corrects up to 16 erroneous bytes in each codeword. The actual wall-clock encode speed depends on the phone's MediaCodec implementation and has not yet been benchmarked on-device.
+The v4 format omits the duplicate data frame. This trades the ability to replace a completely dropped frame with its duplicate for a larger data payload per encoded frame. Reed–Solomon still corrects up to 16 erroneous bytes in each codeword. The nominal payload rate is about 88% higher than the earlier v2 configuration. Actual wall-clock encoding speed depends on the phone's hardware encoder and must still be measured on-device.
 
 ## Recompression limits
 
-The design uses luminance rather than chroma to reduce damage from 4:2:0 video encoding. Phase spread over 15 × 15 pixel patches and Reed–Solomon parity provide resilience against errors within a frame.
+The design uses luminance rather than chroma to reduce damage from 4:2:0 video encoding. Phase spread over 15 × 15 pixel patches and Reed–Solomon parity provide resilience against errors within a frame. The quote is included in the reference image used by the decoder, and data modulation is applied over the letters.
 
 This is not a guarantee against arbitrary editing. Resizing, cropping, rotation, aspect-ratio changes, strong filtering, aggressive denoising, frame interpolation, dropped frames or very low output bitrates can exceed the correction budget. Always run a decode test on the recompressed MP4 before relying on it. If the file CRC does not match, the app refuses to write a partial or silently corrupted output.
 
 ## Privacy and visual limits
 
-The quote is an ordinary visible overlay; it does not encrypt the embedded bytes or guarantee resistance to steganalysis. The embedded bytes are not encrypted; encrypt confidential input separately before encoding. CRCs detect accidental corruption but do not authenticate the content or its sender.
+The quote is an ordinary visible overlay. The random artwork and quote do not encrypt the embedded bytes or guarantee resistance to steganalysis. Encrypt confidential input separately before encoding. CRCs detect accidental corruption but do not authenticate the content or its sender.
 
 ## Build
 
