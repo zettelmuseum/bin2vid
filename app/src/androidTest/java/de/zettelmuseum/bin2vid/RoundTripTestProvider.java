@@ -2,6 +2,7 @@ package de.zettelmuseum.bin2vid;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
+import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
@@ -25,7 +26,13 @@ public final class RoundTripTestProvider extends ContentProvider {
         if (!"input".equals(name) && !"video".equals(name) && !"output".equals(name)) {
             throw new FileNotFoundException("Unknown round-trip test file");
         }
-        File file = new File(getContext().getCacheDir(), "roundtrip-" + name);
+        Context target;
+        try {
+            target = getContext().createPackageContext("de.zettelmuseum.bin2vid", 0);
+        } catch (Exception error) {
+            throw new FileNotFoundException("Cannot access target app cache: " + error);
+        }
+        File file = new File(target.getCacheDir(), "roundtrip-" + name);
         int flags;
         if ("r".equals(mode)) {
             flags = ParcelFileDescriptor.MODE_READ_ONLY;
