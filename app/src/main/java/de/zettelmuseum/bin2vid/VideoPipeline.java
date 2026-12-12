@@ -3,7 +3,6 @@ package de.zettelmuseum.bin2vid;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.net.Uri;
-import android.os.ParcelFileDescriptor;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
