@@ -8,10 +8,10 @@ from reedsolo import RSCodec
 
 W,H,T=1920,1080,12
 CARRIERS=((0,1),(1,0),(1,1),(0,2)); AMP=52.0
-WORDS,K,N=26,223,255
+WORDS,K,N=25,223,255
 PAYLOAD=WORDS*K; USED=WORDS*N*8; TOTAL=(H//T)*(W//T)*4
 FRAMES=24
-DATA_START=64+(113*2*3)  # Match FramePacketCodec.DATA_START exactly
+DATA_START=64+(113*2*5)  # 64 pilots + 5 copies of 226 header symbols
 
 def basis():
  y,x=np.mgrid[0:T,0:T]; out=[]
@@ -96,7 +96,7 @@ def main():
  rs=RSCodec(32); B=basis(); seed=20261212; payloads=[]
  with tempfile.TemporaryDirectory() as td0:
   td=Path(td0)
-  references=[]
+  reference=artwork(seed).astype(np.uint8)
   for f in range(FRAMES):
    rng=np.random.default_rng(seed+f*7919)
    payload=rng.integers(0,256,PAYLOAD,dtype=np.uint8).tobytes(); payloads.append(payload)
@@ -107,8 +107,7 @@ def main():
    nibbles[1::2]=code&15
    # NativeFrameWriter maps carrier k to symbol bit (1 << k): LSB first.
    bits=((nibbles.reshape(-1,1)>>np.arange(4))&1).astype(np.uint8).reshape(-1)
-   rgb=artwork(seed)
-   references.append(rgb.astype(np.uint8))
+   rgb=reference.astype(np.float32)
    frame=embed(rgb,bits,B)
    Image.fromarray(frame).save(td/f"f-{f:03d}.png")
   master=td/"master.mkv"
@@ -118,13 +117,13 @@ def main():
    "vp9_8m_all_i":["-c:v","libvpx-vp9","-b:v","8M","-g","1","-pix_fmt","yuv420p"],
    "h264_12m_ip_720p":["-vf","scale=1280:720:flags=lanczos","-c:v","libx264","-b:v","12M","-maxrate","12M","-bufsize","24M","-g","48","-pix_fmt","yuv420p"],
    "vp9_8m_all_i_720p":["-vf","scale=1280:720:flags=lanczos","-c:v","libvpx-vp9","-b:v","8M","-g","1","-pix_fmt","yuv420p"]}
-  result={"payload_bytes_per_frame":PAYLOAD,"nominal_bytes_per_second":PAYLOAD*24,"matches_android_codec":True,"android_words_per_frame":26,"android_data_start_cells":DATA_START,"nibble_order":"high/low nibble index, then word index; 4 MSB-first carrier bits per symbol","quote_overlay":"large centered foreground panel","downscale_test":"720p 1280x720 encode, then decoder-style upscale to 1920x1080 before tile correlation","profiles":{}}
+  result={"payload_bytes_per_frame":PAYLOAD,"nominal_bytes_per_second":PAYLOAD*24,"matches_android_packet_layout":True,"android_words_per_frame":WORDS,"android_data_start_cells":DATA_START,"nibble_order":"high/low nibble index, then word index; each symbol uses 4 LSB-first carrier bits","quote_overlay":"large centered foreground panel","downscale_test":"720p 1280x720 encode, then decoder-style upscale to 1920x1080 before tile correlation","profiles":{}}
   for name,opts in profiles.items():
    dst=td/(name+".mkv"); ff(["ffmpeg","-y","-v","error","-i",str(master),*opts,str(dst)])
    raw=subprocess.check_output(["ffmpeg","-v","error","-i",str(dst),"-vsync","0","-vf",f"scale={W}:{H}:flags=bicubic","-f","rawvideo","-pix_fmt","rgb24","-"])
    frames=np.frombuffer(raw,np.uint8).reshape(-1,H,W,3)
    good=0
-   for i,fr in enumerate(frames[:FRAMES]): good+=int(recover(decode(fr,references[i],B),rs,payloads[i]))
+   for i,fr in enumerate(frames[:FRAMES]): good+=int(recover(decode(fr,artwork(seed).astype(np.uint8),B),rs,payloads[i]))
    result["profiles"][name]={"decoded_frames":len(frames),"exact_frames":good,"all_exact":good==FRAMES}
   Image.fromarray(frame).save(out/"sample.png")
   (out/"results.json").write_text(json.dumps(result,indent=2)+"\n")
