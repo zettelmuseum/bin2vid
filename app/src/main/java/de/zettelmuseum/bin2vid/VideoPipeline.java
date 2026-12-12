@@ -70,8 +70,7 @@ public final class VideoPipeline {
 
         MediaCodec encoder = null;
         MediaMuxer muxer = null;
-        boolean muxerStarted = false;
-        int trackIndex = -1;
+        MuxerState muxerState = new MuxerState();
         try {
             encoder = MediaCodec.createEncoderByType(MIME);
             MediaFormat format = MediaFormat.createVideoFormat(
@@ -88,7 +87,6 @@ public final class VideoPipeline {
                     MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
 
             MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
-            MuxerState muxerState = new MuxerState();
             long inputFrameIndex = 0;
 
             for (int sequence = 0; sequence < totalFrames; sequence++) {
