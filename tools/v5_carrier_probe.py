@@ -18,17 +18,24 @@ from PIL import Image, ImageDraw, ImageFont
 W, H, TILE = 1920, 1080, 15
 GW, GH = W // TILE, H // TILE
 N = GW * GH
-AMP = 12.0
+AMP = 18.0
 PHASES = 8
+_T = (np.arange(TILE) + .5) * (2*np.pi/TILE)
+_W = np.outer(np.hanning(TILE), np.hanning(TILE)).astype(np.float32)
+_BASIS = np.stack([
+    _W * np.cos(_T)[None, :],
+    _W * np.sin(_T)[None, :],
+    _W * np.cos(_T)[:, None],
+    _W * np.sin(_T)[:, None],
+], axis=-1).reshape(TILE*TILE, 4)
+_PROJECTION = np.linalg.pinv(_BASIS.T)
 
 
 def artwork(seed: int) -> np.ndarray:
-    rng = np.random.default_rng(seed)
     yy, xx = np.mgrid[0:H, 0:W]
-    # Smooth, richly coloured background; luma has no fine pixel noise.
-    a = 38 + 38 * xx / W + 16 * np.sin(yy / 190) + 10 * np.cos((xx + yy) / 270)
-    a += 8 * np.sin(xx / 330 + yy / 410)
-    a += rng.uniform(-3, 3, size=(GH, GW)).repeat(TILE, 0).repeat(TILE, 1)
+    # Smooth low-frequency artwork surrogate; no artificial tile texture.
+    a = 92 + 25 * xx / W + 13 * np.sin(yy / 190) + 9 * np.cos((xx + yy) / 270)
+    a += 6 * np.sin(xx / 330 + yy / 410) + 4 * np.cos(xx / 510 - yy / 370)
     return np.clip(a, 16, 235).astype(np.float32)
 
 
@@ -75,18 +82,15 @@ def decode(base: np.ndarray, observed: np.ndarray) -> tuple[float, int]:
 
 
 def recover(base: np.ndarray, original: np.ndarray, received: np.ndarray) -> dict:
-    t = (np.arange(TILE) + .5) * (2*np.pi/TILE)
-    c, s = np.cos(t), np.sin(t)
     errors = 0
     cells = 0
     for cy in range(GH):
         for cx in range(GW):
             ys, xs = slice(cy*TILE, (cy+1)*TILE), slice(cx*TILE, (cx+1)*TILE)
-            d = received[ys, xs].astype(np.float32) - base[ys, xs]
-            xc = float((d * c[None, :]).sum()); xs_ = float((d * s[None, :]).sum())
-            yc = float((d * c[:, None]).sum()); ys_ = float((d * s[:, None]).sum())
-            px = int(np.round((np.arctan2(-xs_, xc) % (2*np.pi)) * 8/(2*np.pi))) & 7
-            py = int(np.round((np.arctan2(-ys_, yc) % (2*np.pi)) * 8/(2*np.pi))) & 7
+            d = (received[ys, xs].astype(np.float32) - base[ys, xs]).reshape(-1)
+            coeff = _PROJECTION @ d
+            px = int(np.round((np.arctan2(-coeff[1], coeff[0]) % (2*np.pi)) * 8/(2*np.pi))) & 7
+            py = int(np.round((np.arctan2(-coeff[3], coeff[2]) % (2*np.pi)) * 8/(2*np.pi))) & 7
             got = px | (py << 3)
             errors += got != int(original[cy*GW+cx])
             cells += 1
