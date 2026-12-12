@@ -145,6 +145,7 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           ZIPALIGN="$ANDROID_HOME/build-tools/35.0.0/zipalign"
           "$ZIPALIGN" -c -P 16 4 "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -Eq 'android:extractNativeLibs.*0xffffffff'
           rm -rf /tmp/bin2vid-apk-check
           mkdir -p /tmp/bin2vid-apk-check
           unzip -oq "$APK" 'lib/arm64-v8a/*.so' -d /tmp/bin2vid-apk-check
