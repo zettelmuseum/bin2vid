@@ -148,31 +148,7 @@ public final class ArtFrameCodec {
             recycleNormalized = normalized != source;
         }
         try {
-            int[] observed = new int[WIDTH * HEIGHT];
-            normalized.getPixels(observed, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
-            int[] result = new int[FramePacketCodec.CELL_COUNT];
-
-            for (int cell = 0; cell < cellLimit; cell++) {
-                int tileX = (cell % FramePacketCodec.GRID_WIDTH) * TILE;
-                int tileY = (cell / FramePacketCodec.GRID_WIDTH) * TILE;
-                double[] correlations = new double[4];
-                for (int y = 0; y < TILE; y++) {
-                    int row = (tileY + y) * WIDTH + tileX;
-                    for (int x = 0; x < TILE; x++) {
-                        int index = row + x;
-                        double delta = luma(observed[index]) - luma(base[index]);
-                        for (int k = 0; k < 4; k++) {
-                            correlations[k] += delta * BASIS[k][y][x];
-                        }
-                    }
-                }
-                int symbol = 0;
-                for (int k = 0; k < 4; k++) {
-                    if (correlations[k] > 0.0) symbol |= 1 << k;
-                }
-                result[cell] = symbol;
-            }
-            return result;
+            return NativeFrameReader.sample(normalized, base, cellLimit);
         } finally {
             if (recycleNormalized) normalized.recycle();
         }
