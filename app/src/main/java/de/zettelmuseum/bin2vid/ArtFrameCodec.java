@@ -140,6 +140,11 @@ public final class ArtFrameCodec {
             throw new IOException("Der Video-Encoder liefert keine drei YUV-Ebenen.");
         }
 
+        // The data grid covers the top 960 rows; copy the quote footer
+        // separately so it is present in the encoder's Y plane as well.
+        copyPlaneRegion(planes[0], base.y, WIDTH, HEIGHT,
+                QUOTE_TOP, FramePacketCodec.QUOTE_HEIGHT);
+
         ByteBuffer yBuffer = planes[0].getBuffer();
         int yBase = yBuffer.position();
         int yRowStride = planes[0].getRowStride();
@@ -172,11 +177,17 @@ public final class ArtFrameCodec {
 
     private static void copyPlane(Image.Plane plane, byte[] source, int width, int height)
             throws IOException {
+        copyPlaneRegion(plane, source, width, height, 0, height);
+    }
+
+    private static void copyPlaneRegion(Image.Plane plane, byte[] source,
+                                        int width, int sourceHeight,
+                                        int startY, int regionHeight) throws IOException {
         ByteBuffer buffer = plane.getBuffer();
         int base = buffer.position();
         int rowStride = plane.getRowStride();
         int pixelStride = plane.getPixelStride();
-        for (int y = 0; y < height; y++) {
+        for (int y = startY; y < startY + regionHeight && y < sourceHeight; y++) {
             int sourceRow = y * width;
             int targetRow = base + y * rowStride;
             for (int x = 0; x < width; x++) {
