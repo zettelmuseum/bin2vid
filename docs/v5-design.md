@@ -242,3 +242,17 @@ Important limitations still open:
 - The test profiles are local FFmpeg encodes, not actual YouTube/X/Twitter upload-and-download paths.
 
 **Decision:** retain this as the first promising carrier/FEC prototype, but do not integrate into the Android app or label the 100,000 bytes/s requirement production-proven yet. Next gates: multi-frame moving-content encode/decode, repeated randomized payloads, frame loss/reordering tests, header and synchronization overhead, and visual quality review. The final measured recovered application throughput, after all overhead and FEC, must remain at least 100,000 bytes/s at 24 fps.
+
+
+
+## Android integration status (2026-12-12)
+
+The 12px low-frequency tile carrier is now implemented in the shared native production core used by both the Android JNI path and the Linux headless tests. The production carrier uses the same four cosine bases, 12x12 tile geometry, amplitude 52 and luma-difference sampler as the aesthetic carrier probe.
+
+The Android packet format currently reserves 64 pilot cells and five copies of the 226-symbol header, then carries 25 RS(255,223) codewords per frame. That is 5,575 payload bytes/frame or **133,800 nominal payload bytes/s at 24 fps**, before any future framing/redundancy overhead. This is the app's current packet capacity; the separate 28-codeword/149,856-bytes/s probe does not include the production header layout and must not be reported as app throughput.
+
+The Android app invokes a bundled static ARM64 FFmpeg executable through `FfmpegRunner`. `VideoPipeline` streams generated YUV420p frames to FFmpeg for H.264/MP4 encoding and streams decoded grayscale frames back from FFmpeg for native carrier sampling. The executable is packaged as `libffmpeg.so` solely to have Android extract it into the app-private native library directory; it is launched as a process and is not loaded as JNI.
+
+Headless CI has passed the shared native carrier, Reed-Solomon and packet-codec tests, as well as native binary-video-binary recovery after H.264 720p CRF 22. The Android ARM64 APK build and 16 KiB LOAD-alignment verification also passed, and the `bin2vid-debug-apk` artifact was uploaded. The instrumentation round-trip test is built but is not executed by this emulator-free workflow; therefore direct execution on the Poco M5 remains unverified.
+
+The new multi-frame probes now fail CI unless every frame's recovered payload matches exactly. They test changing payloads through H.264 1080p, H.264 720p and VP9, followed by higher-bitrate and aesthetic/quote-carrier profiles. These gates are still running; no production claim of 100,000 recovered bytes/s after social-platform recompression is made until the full multi-frame results pass. The local FFmpeg tests are not a substitute for YouTube/X/Twitter upload-and-download testing.
