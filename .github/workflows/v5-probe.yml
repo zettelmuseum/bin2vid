@@ -1,4 +1,4 @@
-name: Bin2Vid v5 carrier probe # updated carrier window experiment
+name: Bin2Vid v5 carrier probe # amplitude-24 run # updated carrier window experiment
 
 on:
   push:
