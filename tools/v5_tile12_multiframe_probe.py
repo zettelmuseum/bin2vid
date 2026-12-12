@@ -52,7 +52,7 @@ def recover(bits,rs,expected,words):
   try:recovered.append(bytes(rs.decode(bytes(rx[i]))[0]))
   except Exception:bad+=1;recovered.append(b"")
  data=b"".join(recovered)
- return bad==0 and data==expected,maxe,bad
+ return bad==0 and data==expected,int(maxe),int(bad)
 def main():
  out=Path("v5-tile12-multiframe");out.mkdir(exist_ok=True);rs=RSCodec(32);B=basis();seed=20261212
  expected=[];coded=[];gold=[]
