@@ -98,7 +98,6 @@ jobs:
         run: |
           set -eux
           curl --fail --location --retry 3 https://raw.githubusercontent.com/zettelmuseum/test/main/ffmpeg.zip -o /tmp/bin2vid-ffmpeg.zip
-            -o /tmp/bin2vid-ffmpeg.zip
           # Pin the exact Git blob from zettelmuseum/test, not just the URL.
           test "$(git hash-object /tmp/bin2vid-ffmpeg.zip)" = "4b357c06909ba721dd35d45536ba21cd650f9cf7"
           rm -rf /tmp/bin2vid-ffmpeg
