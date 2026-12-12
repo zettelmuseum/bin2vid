@@ -50,8 +50,8 @@ public final class ArtFrameCodec {
 
         for (int cell = 0; cell < symbols.length; cell++) {
             int symbol = symbols[cell] & 0x0F;
-            int phaseX = gray(symbol & 3);
-            int phaseY = gray((symbol >>> 2) & 3);
+            int phaseX = (gray(symbol & 3) + basePhaseX(cell)) & 3;
+            int phaseY = (gray((symbol >>> 2) & 3) + basePhaseY(cell)) & 3;
             double cpx = PHASE_COS[phaseX];
             double spx = PHASE_SIN[phaseX];
             double cpy = PHASE_COS[phaseY];
@@ -128,8 +128,10 @@ public final class ArtFrameCodec {
                     }
                 }
 
-                int phaseX = nearestPhase(Math.atan2(-xSin, xCos));
-                int phaseY = nearestPhase(Math.atan2(-ySin, yCos));
+                int phaseX = (nearestPhase(Math.atan2(-xSin, xCos))
+                        - basePhaseX(cell) + 4) & 3;
+                int phaseY = (nearestPhase(Math.atan2(-ySin, yCos))
+                        - basePhaseY(cell) + 4) & 3;
                 int valueX = GRAY_TO_BINARY[phaseX];
                 int valueY = GRAY_TO_BINARY[phaseY];
                 result[cell] = valueX | (valueY << 2);
@@ -144,6 +146,19 @@ public final class ArtFrameCodec {
 
     private static int gray(int binary) {
         return binary ^ (binary >>> 1);
+    }
+
+    // Tile-specific fixed phase offsets make even low-entropy inputs render as varied texture.
+    private static int basePhaseX(int cell) {
+        int value = cell * 0x45D9F3B + 0x27100001;
+        value ^= value >>> 16;
+        return (value >>> 30) & 3;
+    }
+
+    private static int basePhaseY(int cell) {
+        int value = cell * 0x119DE1F3 + 0x6A09E667;
+        value ^= value >>> 13;
+        return (value >>> 28) & 3;
     }
 
     private static int nearestPhase(double angle) {
@@ -169,6 +184,8 @@ public final class ArtFrameCodec {
                 cachedBase = createBaseArtwork();
                 cachedBasePixels = new int[WIDTH * HEIGHT];
                 cachedBase.getPixels(cachedBasePixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
+                cachedBase.recycle();
+                cachedBase = null;
             }
             return cachedBasePixels;
         }
