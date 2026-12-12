@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 W, H, TILE = 1920, 1080, 15
 GW, GH = W // TILE, H // TILE
 N = GW * GH
-AMP = 7.0
+AMP = 12.0
 PHASES = 8
 
 
@@ -49,7 +49,7 @@ def encode(base: np.ndarray, symbols: np.ndarray) -> np.ndarray:
             xwave = np.cos(2 * np.pi * (np.arange(TILE) + .5) / TILE + px * 2*np.pi/8)
             ywave = np.cos(2 * np.pi * (np.arange(TILE) + .5) / TILE + py * 2*np.pi/8)
             y0, x0 = cy*TILE, cx_i*TILE
-            out[y0:y0+TILE, x0:x0+TILE] += AMP * (ywave[:, None] + xwave[None, :])
+            out[y0:y0+TILE, x0:x0+TILE] += AMP * (ywave[:, None] + xwave[None, :]) * window
     return np.clip(out, 16, 235).astype(np.uint8)
 
 
@@ -106,7 +106,7 @@ def main():
     encoded = encode(base, symbols)
     Image.fromarray(encoded).save(outdir / "carrier-master.png")
     Image.fromarray(base.astype(np.uint8)).save(outdir / "reference.png")
-    results = {"note": "Exploratory uncoded 6-bit/cell carrier; not application payload.",
+    results = {"note": "Exploratory uncoded 6-bit/cell carrier with raised-cosine tile window; not application payload.",
                "profiles": {}}
     profiles = {
         "jpeg_q70": ["-frames:v", "1", "-q:v", "5"],
