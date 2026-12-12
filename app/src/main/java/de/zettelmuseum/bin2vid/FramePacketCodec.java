@@ -3,7 +3,6 @@ package de.zettelmuseum.bin2vid;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.zip.CRC32;
 
 public final class FramePacketCodec {
@@ -11,27 +10,17 @@ public final class FramePacketCodec {
     public static final int GRID_HEIGHT = 90;
     public static final int CELL_COUNT = GRID_WIDTH * GRID_HEIGHT;
     public static final int HEADER_BYTES = 113;
-    public static final int LEGACY_HEADER_BYTES = 36;
     public static final int HEADER_SYMBOLS = HEADER_BYTES * 2;
-    public static final int LEGACY_HEADER_SYMBOLS = LEGACY_HEADER_BYTES * 2;
     public static final int HEADER_REPETITIONS = 3;
     public static final int PILOT_CELLS = 64;
-    public static final int LEGACY_DATA_START =
-            PILOT_CELLS + LEGACY_HEADER_SYMBOLS * HEADER_REPETITIONS;
     public static final int DATA_START =
             PILOT_CELLS + HEADER_SYMBOLS * HEADER_REPETITIONS;
     public static final int DATA_BYTES_PER_WORD = 223;
     public static final int PARITY_BYTES = 32;
     public static final int CODEWORD_BYTES = DATA_BYTES_PER_WORD + PARITY_BYTES;
     public static final int WORDS_PER_FRAME = 26;
-    public static final int V3_WORDS_PER_FRAME = 15;
-    public static final int V2_WORDS_PER_FRAME = 17;
     public static final int CODEWORD_SYMBOLS = CODEWORD_BYTES * 2;
     public static final int PAYLOAD_BYTES_PER_FRAME = DATA_BYTES_PER_WORD * WORDS_PER_FRAME;
-    public static final int V3_PAYLOAD_BYTES_PER_FRAME =
-            DATA_BYTES_PER_WORD * V3_WORDS_PER_FRAME;
-    public static final int V2_PAYLOAD_BYTES_PER_FRAME =
-            DATA_BYTES_PER_WORD * V2_WORDS_PER_FRAME;
     public static final int UNIQUE_FRAME_COPIES = 1;
     public static final int VIDEO_WIDTH = 1920;
     public static final int VIDEO_HEIGHT = 1080;
@@ -99,17 +88,9 @@ public final class FramePacketCodec {
         if (symbols == null || symbols.length != CELL_COUNT) {
             throw new IllegalArgumentException("Wrong frame symbol count");
         }
-
         byte[] current = decodeHeaderBytes(symbols, HEADER_BYTES);
         if ((current[4] & 0xFF) == 4 && getInt(current, 30) == headerCrc(current)) {
-            return parseHeader(current, 4);
-        }
-
-        byte[] legacy = decodeHeaderBytes(symbols, LEGACY_HEADER_BYTES);
-        int legacyVersion = legacy[4] & 0xFF;
-        if ((legacyVersion == 2 || legacyVersion == 3)
-                && getInt(legacy, 30) == crc32(legacy, 0, 30)) {
-            return parseHeader(legacy, legacyVersion);
+            return parseHeader(current);
         }
         throw new IllegalArgumentException("Frame header checksum failed");
     }
@@ -134,26 +115,18 @@ public final class FramePacketCodec {
         return header;
     }
 
-    private static DecodedHeader parseHeader(byte[] header, int version) {
+    private static DecodedHeader parseHeader(byte[] header) {
         for (int i = 0; i < MAGIC.length; i++) {
             if (header[i] != MAGIC[i]) {
                 throw new IllegalArgumentException("Bin2Vid marker not found");
             }
         }
-        int words = version == 4 ? WORDS_PER_FRAME
-                : version == 3 ? V3_WORDS_PER_FRAME : V2_WORDS_PER_FRAME;
-        int dataStart = version == 4 ? DATA_START : LEGACY_DATA_START;
-        String quote = "";
-        int visualSeed = 0;
-        if (version == 4) {
-            int quoteLength = header[40] & 0xFF;
-            if (quoteLength > MAX_QUOTE_BYTES) {
-                throw new IllegalArgumentException("Invalid quote length in frame header");
-            }
-            quote = new String(header, 41, quoteLength, StandardCharsets.UTF_8);
-            visualSeed = getInt(header, 36);
+        int quoteLength = header[40] & 0xFF;
+        if (quoteLength > MAX_QUOTE_BYTES) {
+            throw new IllegalArgumentException("Invalid quote length in frame header");
         }
-
+        String quote = new String(header, 41, quoteLength, StandardCharsets.UTF_8);
+        int visualSeed = getInt(header, 36);
         int flags = header[5] & 0xFF;
         int sequence = getInt(header, 6);
         int totalFrames = getInt(header, 10);
@@ -162,7 +135,7 @@ public final class FramePacketCodec {
         int fileCrc = getInt(header, 22);
         int chunkCrc = getInt(header, 26);
         int payloadLength = getUnsignedShort(header, 34);
-        int payloadCapacity = DATA_BYTES_PER_WORD * words;
+        int payloadCapacity = PAYLOAD_BYTES_PER_FRAME;
         if (sequence < 0 || totalFrames < 1 || sequence >= totalFrames
                 || originalLength < 0 || packedLength < 0
                 || payloadLength > payloadCapacity) {
@@ -170,7 +143,7 @@ public final class FramePacketCodec {
         }
         return new DecodedHeader(sequence, totalFrames, originalLength, packedLength,
                 (flags & 1) != 0, fileCrc, chunkCrc, payloadLength, payloadCapacity,
-                version, visualSeed, quote, dataStart, words);
+                4, visualSeed, quote, DATA_START, WORDS_PER_FRAME);
     }
 
     public static DecodedFrame decodeFrame(int[] symbols) {
