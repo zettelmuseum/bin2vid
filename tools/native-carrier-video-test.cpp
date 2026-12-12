@@ -1,3 +1,4 @@
+#include "../app/src/main/cpp/artwork_core.h"
 #include "../app/src/main/cpp/carrier_core.h"
 #include "../app/src/main/cpp/packet_codec.h"
 
@@ -5,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace {
@@ -12,12 +14,19 @@ constexpr int kFrames = 24;
 uint32_t next_random(uint32_t& s) {
     s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s;
 }
-void make_reference(std::vector<uint8_t>& reference) {
-    uint32_t s = 0x13579bdfu;
-    for (int i = 0; i < bin2vid::kWidth * bin2vid::kHeight; ++i) {
-        next_random(s);
-        reference[i] = static_cast<uint8_t>(112 + ((i % bin2vid::kWidth) / 24) % 40
-                + ((i / bin2vid::kWidth) / 18) % 30 + (s % 7));
+void make_artwork(std::vector<uint8_t>& reference,
+                  std::vector<uint8_t>& y, std::vector<uint8_t>& u,
+                  std::vector<uint8_t>& v) {
+    const auto pixels = bin2vid::render_artwork(
+            "The quiet mind sees a wider world.", 0x6a09e667u,
+            "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf");
+    std::vector<uint8_t> remainder;
+    bin2vid::artwork_to_yuv(pixels, y, remainder, u, v);
+    reference.resize(pixels.size());
+    for (size_t i = 0; i < pixels.size(); ++i) {
+        const uint32_t p = pixels[i];
+        reference[i] = static_cast<uint8_t>((77 * ((p >> 16) & 255)
+                + 150 * ((p >> 8) & 255) + 29 * (p & 255)) >> 8);
     }
 }
 }
@@ -34,8 +43,11 @@ int main(int argc, char** argv) {
     FILE* symbol_file = std::fopen(argv[3], encode ? "wb" : "rb");
     if (!raw || !symbol_file) { std::perror("fopen"); return 2; }
 
-    std::vector<uint8_t> reference(kWidth * kHeight), frame(kWidth * kHeight);
-    make_reference(reference);
+    std::vector<uint8_t> reference, base_y, base_u, base_v;
+    make_artwork(reference, base_y, base_u, base_v);
+    const size_t y_size = static_cast<size_t>(kWidth) * kHeight;
+    const size_t chroma_size = y_size / 4;
+    std::vector<uint8_t> frame(y_size + 2 * chroma_size);
     uint32_t state = 0x6d2b79f5u;
     int errors = 0;
     for (int f = 0; f < kFrames; ++f) {
@@ -43,8 +55,11 @@ int main(int argc, char** argv) {
         if (encode) {
             for (int i = 0; i < kCells; ++i)
                 symbols[i] = static_cast<int32_t>((next_random(state) >> 8) & 15u);
-            frame = reference;
-            write_luma(frame.data(), kWidth, 1, reference.data(), symbols.data());
+            std::copy(base_y.begin(), base_y.end(), frame.begin());
+            std::copy(base_u.begin(), base_u.end(), frame.begin() + static_cast<long>(y_size));
+            std::copy(base_v.begin(), base_v.end(),
+                    frame.begin() + static_cast<long>(y_size + chroma_size));
+            write_luma(frame.data(), kWidth, 1, base_y.data(), symbols.data());
             if (std::fwrite(frame.data(), 1, frame.size(), raw) != frame.size()
                     || std::fwrite(symbols.data(), sizeof(int32_t), symbols.size(),
                             symbol_file) != symbols.size()) {
@@ -66,11 +81,11 @@ int main(int argc, char** argv) {
     std::fclose(symbol_file);
     if (!encode) {
         const long long total = static_cast<long long>(kFrames) * kCells;
-        std::printf("720p H.264 carrier errors: %d / %lld symbols (%.3f%%)\n",
+        std::printf("Native artwork 720p H.264 carrier errors: %d / %lld symbols (%.3f%%)\n",
                 errors, total, 100.0 * errors / total);
         return errors == 0 ? 0 : 1;
     }
-    std::printf("Generated %d frames; format payload rate: %d bytes/s at 24 fps.\n",
+    std::printf("Generated %d native-artwork YUV420 frames; payload rate %d bytes/s at 24 fps.\n",
             kFrames, kPacketPayloadBytes * 24);
     return 0;
 }
