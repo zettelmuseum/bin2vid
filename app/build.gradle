@@ -3,6 +3,7 @@ plugins {
 }
 
 android {
+    ndkVersion "27.2.12479018"
     namespace "de.zettelmuseum.bin2vid"
     compileSdk 35
 
@@ -10,6 +11,9 @@ android {
         applicationId "de.zettelmuseum.bin2vid"
         minSdk 26
         targetSdk 35
+        ndk {
+            abiFilters "arm64-v8a"
+        }
         versionCode 1
         versionName "1.0"
     }
@@ -17,6 +21,13 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file("src/main/cpp/CMakeLists.txt")
+            version "3.22.1"
+        }
     }
 
     testOptions {
