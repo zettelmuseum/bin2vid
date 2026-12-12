@@ -11,6 +11,7 @@ CARRIERS=((0,1),(1,0),(1,1),(0,2)); AMP=52.0
 WORDS,K,N=26,223,255
 PAYLOAD=WORDS*K; USED=WORDS*N*8; TOTAL=(H//T)*(W//T)*4
 FRAMES=24
+DATA_START=64+(113*2*3)  # Match FramePacketCodec.DATA_START exactly
 
 def basis():
  y,x=np.mgrid[0:T,0:T]; out=[]
@@ -51,7 +52,9 @@ def embed(rgb, bits, B):
  # Modulate luma with four orthogonal low-frequency carriers per 12px tile.
  lum=0.299*rgb[:,:,0]+0.587*rgb[:,:,1]+0.114*rgb[:,:,2]
  tiles=lum.reshape(H//T,T,W//T,T).transpose(0,2,1,3)
- grid=np.zeros(TOTAL,np.uint8); grid[:USED]=bits
+ grid=np.zeros(TOTAL,np.uint8)
+ start=DATA_START*4
+ grid[start:start+USED]=bits
  syms=grid.reshape(H//T,W//T,4)
  for k,p in enumerate(B):
   target=np.where(syms[:,:,k]>0,AMP,-AMP)
@@ -64,7 +67,9 @@ def embed(rgb, bits, B):
 def decode(img,B):
  gray=np.asarray(Image.fromarray(img).convert("L").resize((W,H),Image.Resampling.BICUBIC)).astype(np.float32)
  a=gray.reshape(H//T,T,W//T,T).transpose(0,2,1,3)
- return (np.stack([np.einsum("ij,xyij->xy",p,a,optimize=True) for p in B],-1)>0).astype(np.uint8).reshape(-1)
+ recovered=(np.stack([np.einsum("ij,xyij->xy",p,a,optimize=True) for p in B],-1)>0).astype(np.uint8).reshape(-1)
+ start=DATA_START*4
+ return recovered[start:start+USED]
 
 def ff(args): subprocess.run(args,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 def recover(bits,rs,expected):
@@ -83,7 +88,11 @@ def main():
    rng=np.random.default_rng(seed+f*7919)
    payload=rng.integers(0,256,PAYLOAD,dtype=np.uint8).tobytes(); payloads.append(payload)
    code=np.stack([np.frombuffer(bytes(rs.encode(payload[i*K:(i+1)*K])),np.uint8) for i in range(WORDS)])
-   bits=np.unpackbits(code.T.copy().reshape(-1))
+   # Match FramePacketCodec: high/low nibble index first, then word index.
+   nibbles=np.empty((N*2,WORDS),dtype=np.uint8)
+   nibbles[0::2]=code>>4
+   nibbles[1::2]=code&15
+   bits=((nibbles.reshape(-1,1)>>np.arange(3,-1,-1))&1).astype(np.uint8).reshape(-1)
    rgb=artwork(seed)
    frame=embed(rgb,bits,B)
    Image.fromarray(frame).save(td/f"f-{f:03d}.png")
@@ -94,7 +103,7 @@ def main():
    "vp9_8m_all_i":["-c:v","libvpx-vp9","-b:v","8M","-g","1","-pix_fmt","yuv420p"],
    "h264_12m_ip_720p":["-vf","scale=1280:720:flags=lanczos","-c:v","libx264","-b:v","12M","-maxrate","12M","-bufsize","24M","-g","48","-pix_fmt","yuv420p"],
    "vp9_8m_all_i_720p":["-vf","scale=1280:720:flags=lanczos","-c:v","libvpx-vp9","-b:v","8M","-g","1","-pix_fmt","yuv420p"]}
-  result={"payload_bytes_per_frame":PAYLOAD,"nominal_bytes_per_second":PAYLOAD*24,"matches_android_codec":True,"android_words_per_frame":26,"quote_overlay":"large centered foreground panel","downscale_test":"720p 1280x720 encode, then decoder-style upscale to 1920x1080 before tile correlation","profiles":{}}
+  result={"payload_bytes_per_frame":PAYLOAD,"nominal_bytes_per_second":PAYLOAD*24,"matches_android_codec":True,"android_words_per_frame":26,"android_data_start_cells":DATA_START,"nibble_order":"high/low nibble index, then word index; 4 MSB-first carrier bits per symbol","quote_overlay":"large centered foreground panel","downscale_test":"720p 1280x720 encode, then decoder-style upscale to 1920x1080 before tile correlation","profiles":{}}
   for name,opts in profiles.items():
    dst=td/(name+".mkv"); ff(["ffmpeg","-y","-v","error","-i",str(master),*opts,str(dst)])
    raw=subprocess.check_output(["ffmpeg","-v","error","-i",str(dst),"-vsync","0","-vf",f"scale={W}:{H}:flags=bicubic","-f","rawvideo","-pix_fmt","rgb24","-"])
