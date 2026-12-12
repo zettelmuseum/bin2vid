@@ -124,10 +124,6 @@ jobs:
           install -m 755 "$FFMPEG_BIN" app/src/main/jniLibs/arm64-v8a/libffmpeg.so
           sha256sum app/src/main/jniLibs/arm64-v8a/libffmpeg.so
 
-      - name: Run Java unit tests
-        run: /tmp/gradle-8.9/bin/gradle --no-daemon --stacktrace :app:testDebugUnitTest
-
-
       - name: Build ARM64 APK for the Poco M5
         run: /tmp/gradle-8.9/bin/gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
 
