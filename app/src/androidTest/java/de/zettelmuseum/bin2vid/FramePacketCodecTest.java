@@ -25,6 +25,27 @@ public class FramePacketCodecTest extends junit.framework.TestCase {
         assertTrue(Arrays.equals(source, decoded.payload));
     }
 
+    public void testNativeReedSolomonMatchesZXingReference() {
+        byte[] source = new byte[FramePacketCodec.PAYLOAD_BYTES_PER_FRAME];
+        new Random(912731L).nextBytes(source);
+        byte[] nativeWords = NativeFramePacketCodec.encodeWords(
+                source, FramePacketCodec.WORDS_PER_FRAME);
+        ReedSolomonEncoder referenceEncoder =
+                new ReedSolomonEncoder(GenericGF.QR_CODE_FIELD_256);
+        for (int word = 0; word < FramePacketCodec.WORDS_PER_FRAME; word++) {
+            int[] reference = new int[FramePacketCodec.CODEWORD_BYTES];
+            for (int i = 0; i < FramePacketCodec.DATA_BYTES_PER_WORD; i++) {
+                int offset = word * FramePacketCodec.DATA_BYTES_PER_WORD + i;
+                reference[i] = offset < source.length ? source[offset] & 0xFF : 0;
+            }
+            referenceEncoder.encode(reference, FramePacketCodec.PARITY_BYTES);
+            for (int i = 0; i < reference.length; i++) {
+                assertEquals(reference[i],
+                        nativeWords[word * FramePacketCodec.CODEWORD_BYTES + i] & 0xFF);
+            }
+        }
+    }
+
     public void testReedSolomonRepairsSixteenDamagedBytesInEveryCodeword() throws Exception {
         byte[] source = new byte[FramePacketCodec.PAYLOAD_BYTES_PER_FRAME];
         new Random(88221L).nextBytes(source);
