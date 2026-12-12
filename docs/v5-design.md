@@ -147,3 +147,22 @@ A local step-size sweep showed:
 The near-50% 720p result is a catastrophic loss of the 4x4 block lattice after non-integer spatial rescaling, not a small FEC problem. Increasing quantization strength does not fix that. The 48-step result also implies stronger visible coefficient distortion and is not accepted as an aesthetic solution.
 
 **Decision:** reject this 4x4 block-DCT design as the main carrier. It demonstrates that a blind transform-domain carrier is possible at native resolution, but fails the required 720p resilience. A viable design must be scale-tolerant (multi-scale synchronization/carrier, larger spatial support, or resampling-aware detection) and must be visually evaluated before further capacity optimization. The nominal 388,800 B/s is raw uncoded capacity only and is not achieved application throughput.
+
+
+## Blind 8x8 DCT-QIM measurements (2026-12-12)
+
+The next CI run completed successfully with a blind 8x8 block-DCT carrier, two QIM bits per block in coefficients (2,1) and (1,2). There are 32,400 blocks per frame, giving a theoretical raw ceiling of 194,400 bytes/s at 24 fps before FEC, framing and synchronization.
+
+Measured bit errors for one seeded synthetic grayscale frame:
+
+| QIM step | Pristine | H.264 1080p 2 Mbit/s | H.264 720p 900 kbit/s | VP9 1080p 2 Mbit/s |
+|---|---:|---:|---:|---:|
+| 24 | 0 | 29,695 (45.83%) | 32,237 (49.75%) | 80 (0.12%) |
+| 36 | 0 | 1,546 (2.39%) | 32,236 (49.75%) | 0 |
+| 48 | 0 | 3,956 (6.10%) | 29,375 (45.33%) | 0 |
+
+The 8x8 image is visibly smoother than the rejected 4x4 and 15x15-cell carriers; the sample does not show a strong regular dot grid. However, the candidate **fails** H.264 at 1080p except for a non-monotonic narrow parameter result, and fails H.264 720p at approximately random-bit level for every tested step. VP9 1080p is promising at steps 36 and 48, but a single codec profile is insufficient.
+
+The 720p result is not a small correction problem: approximately half the bits are wrong, so ordinary FEC cannot rescue the stream. The current detector assumes the original 8x8 block lattice remains aligned after scaling. A 1920-to-1280 resize maps an 8-pixel block to 5.333 pixels, so the decoder's fixed 8x8 transform no longer measures the same coefficient basis. This is a synchronization/scale-estimation failure as well as a codec robustness issue.
+
+**Decision:** do not integrate this candidate. Next experiment should explicitly estimate spatial scale and lattice phase from distributed pilots, or use a carrier whose detector is inherently scale-tolerant. No payload throughput has been demonstrated. The 194,400 bytes/s figure is raw theoretical capacity only.
