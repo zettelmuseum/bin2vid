@@ -1,68 +1,38 @@
 #include <jni.h>
 #include <algorithm>
 #include <cmath>
-#include <mutex>
 #include <cstdint>
 
 namespace {
 constexpr int kWidth = 1920;
 constexpr int kHeight = 1080;
-constexpr int kGridWidth = 128;
-constexpr int kGridHeight = 72;
-constexpr int kTile = 15;
+constexpr int kGridWidth = 160;
+constexpr int kGridHeight = 90;
+constexpr int kTile = 12;
 constexpr int kCells = kGridWidth * kGridHeight;
-constexpr int kTilePixels = kTile * kTile;
+constexpr float kAmplitude = 52.0f;
+constexpr int kCarriers[4][2] = {{0, 1}, {1, 0}, {1, 1}, {0, 2}};
+float g_basis[4][kTile][kTile];
 
-int8_t g_patterns[16][kTilePixels];
-std::once_flag g_patterns_once;
-
-void prepare_patterns_once() {
-    double cosine[kTile], sine[kTile];
-    for (int i = 0; i < kTile; ++i) {
-        constexpr double kPi = 3.1415926535897932384626433832795;
-        const double angle = 2.0 * kPi * (i + 0.5) / kTile;
-        cosine[i] = std::cos(angle);
-        sine[i] = std::sin(angle);
-    }
-    const double phase_cos[4] = {1.0, 0.0, -1.0, 0.0};
-    const double phase_sin[4] = {0.0, 1.0, 0.0, -1.0};
-    for (int px = 0; px < 4; ++px) {
-        for (int py = 0; py < 4; ++py) {
-            const int pattern_index = px * 4 + py;
-            for (int y = 0; y < kTile; ++y) {
-                const double vertical = cosine[y] * phase_cos[py]
-                        - sine[y] * phase_sin[py];
-                for (int x = 0; x < kTile; ++x) {
-                    const double horizontal = cosine[x] * phase_cos[px]
-                            - sine[x] * phase_sin[px];
-                    const double value = 11.0 * (horizontal + vertical);
-                    // Match java.lang.Math.round, including negative half values.
-                    g_patterns[pattern_index][y * kTile + x] =
-                            static_cast<int8_t>(std::floor(value + 0.5));
-                }
+void prepare_basis() {
+    for (int k = 0; k < 4; ++k) {
+        const int u = kCarriers[k][0];
+        const int v = kCarriers[k][1];
+        double norm = 0.0;
+        for (int y = 0; y < kTile; ++y) {
+            for (int x = 0; x < kTile; ++x) {
+                const double value = std::cos(3.14159265358979323846
+                        * (x + 0.5) * u / kTile)
+                        * std::cos(3.14159265358979323846
+                        * (y + 0.5) * v / kTile);
+                g_basis[k][y][x] = static_cast<float>(value);
+                norm += value * value;
             }
         }
+        const float scale = static_cast<float>(1.0 / std::sqrt(norm));
+        for (int y = 0; y < kTile; ++y)
+            for (int x = 0; x < kTile; ++x) g_basis[k][y][x] *= scale;
     }
-}
-
-void prepare_patterns() {
-    std::call_once(g_patterns_once, prepare_patterns_once);
-}
-
-inline int gray(int value) {
-    return value ^ (value >> 1);
-}
-
-inline int phase_x(int cell) {
-    uint32_t value = static_cast<uint32_t>(cell) * 0x045D9F3Bu + 0x27100001u;
-    value ^= value >> 16;
-    return static_cast<int>((value >> 30) & 3u);
-}
-
-inline int phase_y(int cell) {
-    uint32_t value = static_cast<uint32_t>(cell) * 0x119DE1F3u + 0x6A09E667u;
-    value ^= value >> 13;
-    return static_cast<int>((value >> 28) & 3u);
 }
 
 inline uint8_t clamp_byte(int value) {
@@ -72,17 +42,15 @@ inline uint8_t clamp_byte(int value) {
 void copy_plane(uint8_t* dst, int position, int row_stride, int pixel_stride,
                 const jbyte* src, int width, int height) {
     if (pixel_stride == 1) {
-        for (int y = 0; y < height; ++y) {
+        for (int y = 0; y < height; ++y)
             std::copy(src + y * width, src + (y + 1) * width,
                       dst + position + y * row_stride);
-        }
     } else {
         for (int y = 0; y < height; ++y) {
             uint8_t* out = dst + position + y * row_stride;
             const jbyte* in = src + y * width;
-            for (int x = 0; x < width; ++x) {
+            for (int x = 0; x < width; ++x)
                 out[x * pixel_stride] = static_cast<uint8_t>(in[x]);
-            }
         }
     }
 }
@@ -115,7 +83,6 @@ Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWrite(
         return;
     }
 
-    prepare_patterns();
     jbyte* base_y = static_cast<jbyte*>(env->GetPrimitiveArrayCritical(base_y_array, nullptr));
     jbyte* remainder = static_cast<jbyte*>(env->GetPrimitiveArrayCritical(remainder_array, nullptr));
     jbyte* base_u = static_cast<jbyte*>(env->GetPrimitiveArrayCritical(base_u_array, nullptr));
@@ -132,35 +99,36 @@ Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWrite(
         return;
     }
 
-    uint8_t pattern_indices[kCells];
-    for (int cell = 0; cell < kCells; ++cell) {
-        const uint32_t symbol = static_cast<uint32_t>(symbols[cell]) & 15u;
-        const int px = (gray(static_cast<int>(symbol & 3u)) + phase_x(cell)) & 3;
-        const int py = (gray(static_cast<int>((symbol >> 2) & 3u)) + phase_y(cell)) & 3;
-        pattern_indices[cell] = static_cast<uint8_t>(px * 4 + py);
-    }
-
-    // Row-major traversal keeps both source and destination accesses contiguous.
-    for (int tile_y_index = 0; tile_y_index < kGridHeight; ++tile_y_index) {
-        for (int row = 0; row < kTile; ++row) {
-            const int pixel_y = tile_y_index * kTile + row;
-            const int source_row = pixel_y * kWidth;
-            uint8_t* output_row = y + y_position + pixel_y * y_row_stride;
-            for (int tile_x_index = 0; tile_x_index < kGridWidth; ++tile_x_index) {
-                const int cell = tile_y_index * kGridWidth + tile_x_index;
-                const int source_offset = source_row + tile_x_index * kTile;
-                const int output_offset = tile_x_index * kTile * y_pixel_stride;
-                const int8_t* pattern = g_patterns[pattern_indices[cell]]
-                        + row * kTile;
-                const jbyte* in_y = base_y + source_offset;
-                const jbyte* in_rem = remainder + source_offset;
-                uint8_t* out = output_row + output_offset;
-
+    prepare_basis();
+    for (int tile_y = 0; tile_y < kGridHeight; ++tile_y) {
+        for (int tile_x = 0; tile_x < kGridWidth; ++tile_x) {
+            const int cell = tile_y * kGridWidth + tile_x;
+            const uint32_t symbol = static_cast<uint32_t>(symbols[cell]) & 15u;
+            float current[4] = {0, 0, 0, 0};
+            const int origin_x = tile_x * kTile;
+            const int origin_y = tile_y * kTile;
+            for (int row = 0; row < kTile; ++row) {
+                const jbyte* src = base_y + (origin_y + row) * kWidth + origin_x;
                 for (int col = 0; col < kTile; ++col) {
-                    const int rem = static_cast<uint8_t>(in_rem[col]);
-                    const int value = static_cast<uint8_t>(in_y[col])
-                            + ((rem + 220 * static_cast<int>(pattern[col])) >> 8);
-                    out[col * y_pixel_stride] = clamp_byte(value);
+                    const float value = static_cast<uint8_t>(src[col]);
+                    for (int k = 0; k < 4; ++k)
+                        current[k] += value * g_basis[k][row][col];
+                }
+            }
+            float target[4];
+            for (int k = 0; k < 4; ++k)
+                target[k] = (symbol & (1u << k)) ? kAmplitude : -kAmplitude;
+
+            for (int row = 0; row < kTile; ++row) {
+                const int pixel_y = origin_y + row;
+                const jbyte* src = base_y + pixel_y * kWidth + origin_x;
+                uint8_t* dst = y + y_position + pixel_y * y_row_stride
+                        + origin_x * y_pixel_stride;
+                for (int col = 0; col < kTile; ++col) {
+                    float value = static_cast<uint8_t>(src[col]);
+                    for (int k = 0; k < 4; ++k)
+                        value += (target[k] - current[k]) * g_basis[k][row][col];
+                    dst[col * y_pixel_stride] = clamp_byte(static_cast<int>(std::lround(value)));
                 }
             }
         }
