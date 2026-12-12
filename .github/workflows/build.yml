@@ -21,6 +21,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Test shared native carrier core on Linux (no emulator)
+        run: |
+          set -eux
+          g++ -std=c++17 -O3 -Wall -Wextra -Werror \\
+            tools/native-carrier-test.cpp -o /tmp/bin2vid-native-carrier-test
+          /tmp/bin2vid-native-carrier-test
+
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
