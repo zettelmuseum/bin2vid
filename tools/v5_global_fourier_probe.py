@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 
 W,H=1920,1080
-PAIR_COUNT=40000
+PAIR_COUNT=60000
 STEPS=(12000.0,18000.0,24000.0)
 
 def artwork(seed):
