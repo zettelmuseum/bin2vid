@@ -206,25 +206,58 @@ public final class ArtFrameCodec {
             drawGlow(canvas, paint, x, y, radius, palettes[random.nextInt(palettes.length)]);
         }
 
-        paint.setStyle(Paint.Style.STROKE);
+        int composition = Math.floorMod(seed, 5);
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
-        for (int i = 0; i < 4; i++) {
-            float x0 = -100 + random.nextFloat() * 250;
-            float y0 = BOOTSTRAP_SAFE_TOP + random.nextFloat() * 800;
-            float x1 = WIDTH * random.nextFloat();
-            float y1 = BOOTSTRAP_SAFE_TOP + random.nextFloat() * 800;
-            float x2 = WIDTH * random.nextFloat();
-            float y2 = BOOTSTRAP_SAFE_TOP + random.nextFloat() * 800;
-            float x3 = WIDTH + 100 - random.nextFloat() * 250;
-            float y3 = BOOTSTRAP_SAFE_TOP + random.nextFloat() * 800;
-            Path ribbon = new Path();
-            ribbon.moveTo(x0, y0);
-            ribbon.cubicTo(x1, y1, x2, y2, x3, y3);
-            paint.setStrokeWidth(10 + random.nextFloat() * 42);
-            paint.setColor((random.nextBoolean() ? 0x22 : 0x15) | 0x00FFFFFF);
-            paint.setColor(random.nextBoolean() ? 0x22FFFFFF : 0x187FBDD0);
-            canvas.drawPath(ribbon, paint);
+        if (composition == 0 || composition == 3) {
+            paint.setStyle(Paint.Style.STROKE);
+            int bands = composition == 0 ? 5 : 11;
+            for (int i = 0; i < bands; i++) {
+                float y0 = BOOTSTRAP_SAFE_TOP + random.nextFloat() * 760;
+                Path ribbon = new Path();
+                ribbon.moveTo(-100, y0);
+                ribbon.cubicTo(WIDTH * 0.22f, y0 - 220 + random.nextFloat() * 440,
+                        WIDTH * 0.70f, y0 + 220 - random.nextFloat() * 440,
+                        WIDTH + 100, y0 - 100 + random.nextFloat() * 200);
+                paint.setStrokeWidth((composition == 0 ? 24 : 9) + random.nextFloat() * 42);
+                paint.setColor(random.nextBoolean() ? 0x28FFFFFF : 0x267FBDD0);
+                canvas.drawPath(ribbon, paint);
+            }
+        } else if (composition == 1) {
+            paint.setStyle(Paint.Style.STROKE);
+            float cx = random.nextFloat() * WIDTH;
+            float cy = BOOTSTRAP_SAFE_TOP + 360 + random.nextFloat() * 300;
+            for (int i = 0; i < 13; i++) {
+                float radius = 100 + i * 74;
+                paint.setStrokeWidth(7 + random.nextFloat() * 13);
+                paint.setColor(i % 2 == 0 ? 0x35FFFFFF : 0x357FBDD0);
+                canvas.drawCircle(cx, cy, radius, paint);
+            }
+        } else if (composition == 2) {
+            paint.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 18; i++) {
+                float x = random.nextFloat() * WIDTH;
+                float y = BOOTSTRAP_SAFE_TOP + random.nextFloat() * 850;
+                float w = 180 + random.nextFloat() * 620;
+                float h = 90 + random.nextFloat() * 330;
+                Path facet = new Path();
+                facet.moveTo(x, y);
+                facet.lineTo(x + w, y - h * 0.35f);
+                facet.lineTo(x + w * 0.72f, y + h);
+                facet.lineTo(x - w * 0.28f, y + h * 0.58f);
+                facet.close();
+                paint.setColor(i % 2 == 0 ? 0x287FBDD0 : 0x25FFFFFF);
+                canvas.drawPath(facet, paint);
+            }
+        } else {
+            paint.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 22; i++) {
+                float x = random.nextFloat() * WIDTH;
+                float y = BOOTSTRAP_SAFE_TOP + random.nextFloat() * 850;
+                float radius = 55 + random.nextFloat() * 260;
+                paint.setColor(i % 3 == 0 ? 0x357FBDD0 : 0x24FFFFFF);
+                canvas.drawCircle(x, y, radius, paint);
+            }
         }
         canvas.restore();
         return bitmap;
@@ -238,8 +271,8 @@ public final class ArtFrameCodec {
         paint.setTypeface(Typeface.create(family, Typeface.BOLD_ITALIC));
         paint.setShadowLayer(7.0f, 0.0f, 3.0f, 0xD0000000);
 
-        float textSize = quote.length() > 58 ? 58.0f
-                : quote.length() > 42 ? 70.0f : 86.0f;
+        float textSize = quote.length() > 58 ? 82.0f
+                : quote.length() > 42 ? 96.0f : 112.0f;
         StaticLayout layout = buildQuoteLayout(quote, paint, textSize);
         while ((layout.getHeight() > 520 || layout.getLineCount() > 4) && textSize > 40.0f) {
             textSize -= 2.0f;
