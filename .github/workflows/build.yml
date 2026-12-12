@@ -159,6 +159,16 @@ jobs:
           unzip -oq "$APK" 'lib/arm64-v8a/*.so' -d /tmp/bin2vid-apk-check
           test -f /tmp/bin2vid-apk-check/lib/arm64-v8a/libbin2vid.so
           test -f /tmp/bin2vid-apk-check/lib/arm64-v8a/libffmpeg.so
+          JNI_SYMBOLS=(
+            Java_de_zettelmuseum_bin2vid_NativeArtwork_nativePrepareBase
+            Java_de_zettelmuseum_bin2vid_NativeArtwork_nativeRenderReference
+            Java_de_zettelmuseum_bin2vid_NativeArtwork_nativeRenderBootstrap
+            Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWrite
+            Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWriteRaw
+          )
+          for SYMBOL in "${JNI_SYMBOLS[@]}"; do
+            readelf -Ws /tmp/bin2vid-apk-check/lib/arm64-v8a/libbin2vid.so | grep -q "$SYMBOL"
+          done
           for LIB in /tmp/bin2vid-apk-check/lib/arm64-v8a/*.so; do
             mapfile -t LOAD_ALIGNMENTS < <(readelf -lW "$LIB" | awk '$1 == "LOAD" { print $NF }')
             test "${#LOAD_ALIGNMENTS[@]}" -gt 0
