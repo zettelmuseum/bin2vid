@@ -1,5 +1,4 @@
 #include <jni.h>
-#include <android/log.h>
 #include <algorithm>
 #include <cmath>
 #include <mutex>
@@ -7,7 +6,6 @@
 
 namespace {
 constexpr int kWidth = 1920;
-constexpr int kHeight = 1080;
 constexpr int kGridWidth = 128;
 constexpr int kGridHeight = 72;
 constexpr int kTile = 15;
@@ -20,7 +18,8 @@ std::once_flag g_patterns_once;
 void prepare_patterns_once() {
     double cosine[kTile], sine[kTile];
     for (int i = 0; i < kTile; ++i) {
-        const double angle = 2.0 * M_PI * (i + 0.5) / kTile;
+        constexpr double kPi = 3.1415926535897932384626433832795;
+        const double angle = 2.0 * kPi * (i + 0.5) / kTile;
         cosine[i] = std::cos(angle);
         sine[i] = std::sin(angle);
     }
@@ -132,33 +131,34 @@ Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWrite(
         return;
     }
 
+    uint8_t pattern_indices[kCells];
     for (int cell = 0; cell < kCells; ++cell) {
         const uint32_t symbol = static_cast<uint32_t>(symbols[cell]) & 15u;
         const int px = (gray(static_cast<int>(symbol & 3u)) + phase_x(cell)) & 3;
         const int py = (gray(static_cast<int>((symbol >> 2) & 3u)) + phase_y(cell)) & 3;
-        const int8_t* pattern = g_patterns[px * 4 + py];
-        const int tile_x = (cell % kGridWidth) * kTile;
-        const int tile_y = (cell / kGridWidth) * kTile;
+        pattern_indices[cell] = static_cast<uint8_t>(px * 4 + py);
+    }
 
+    // Row-major traversal keeps both source and destination accesses contiguous.
+    for (int tile_y_index = 0; tile_y_index < kGridHeight; ++tile_y_index) {
         for (int row = 0; row < kTile; ++row) {
-            const int source_offset = (tile_y + row) * kWidth + tile_x;
-            uint8_t* out = y + y_position + (tile_y + row) * y_row_stride
-                    + tile_x * y_pixel_stride;
-            const jbyte* in_y = base_y + source_offset;
-            const jbyte* in_rem = remainder + source_offset;
-            const int8_t* pat = pattern + row * kTile;
-            if (y_pixel_stride == 1) {
+            const int pixel_y = tile_y_index * kTile + row;
+            const int source_row = pixel_y * kWidth;
+            uint8_t* output_row = y + y_position + pixel_y * y_row_stride;
+            for (int tile_x_index = 0; tile_x_index < kGridWidth; ++tile_x_index) {
+                const int cell = tile_y_index * kGridWidth + tile_x_index;
+                const int source_offset = source_row + tile_x_index * kTile;
+                const int output_offset = tile_x_index * kTile * y_pixel_stride;
+                const int8_t* pattern = g_patterns[pattern_indices[cell]]
+                        + row * kTile;
+                const jbyte* in_y = base_y + source_offset;
+                const jbyte* in_rem = remainder + source_offset;
+                uint8_t* out = output_row + output_offset;
+
                 for (int col = 0; col < kTile; ++col) {
                     const int rem = static_cast<uint8_t>(in_rem[col]);
                     const int value = static_cast<uint8_t>(in_y[col])
-                            + ((rem + 220 * static_cast<int>(pat[col])) >> 8);
-                    out[col] = clamp_byte(value);
-                }
-            } else {
-                for (int col = 0; col < kTile; ++col) {
-                    const int rem = static_cast<uint8_t>(in_rem[col]);
-                    const int value = static_cast<uint8_t>(in_y[col])
-                            + ((rem + 220 * static_cast<int>(pat[col])) >> 8);
+                            + ((rem + 220 * static_cast<int>(pattern[col])) >> 8);
                     out[col * y_pixel_stride] = clamp_byte(value);
                 }
             }
