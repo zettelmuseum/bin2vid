@@ -166,3 +166,20 @@ The 8x8 image is visibly smoother than the rejected 4x4 and 15x15-cell carriers;
 The 720p result is not a small correction problem: approximately half the bits are wrong, so ordinary FEC cannot rescue the stream. The current detector assumes the original 8x8 block lattice remains aligned after scaling. A 1920-to-1280 resize maps an 8-pixel block to 5.333 pixels, so the decoder's fixed 8x8 transform no longer measures the same coefficient basis. This is a synchronization/scale-estimation failure as well as a codec robustness issue.
 
 **Decision:** do not integrate this candidate. Next experiment should explicitly estimate spatial scale and lattice phase from distributed pilots, or use a carrier whose detector is inherently scale-tolerant. No payload throughput has been demonstrated. The 194,400 bytes/s figure is raw theoretical capacity only.
+
+ 
+## Scale-aware 24x24 macro-tile DCT probe (2026-12-12)
+
+The next CI run completed successfully. The experiment encodes 16 QIM bits in each 24x24 source tile. For the 1280x720 profile, the decoder uses the corresponding 16x16 output tiles and upsamples each tile to 24x24 before coefficient detection. This removes the simple global 8x8 lattice mismatch, but it does not restore the lost coefficient energy or eliminate codec distortion.
+
+| QIM step | H.264 1080p 2 Mbit/s | H.264 720p 900 kbit/s | VP9 1080p 2 Mbit/s |
+|---|---:|---:|---:|
+| 24 | 19.93% | 42.94% | 2.81% |
+| 36 | 9.53% | 35.42% | 0.028% |
+| 48 | 3.42% | 29.24% | 0.0017% |
+
+Pristine decode had zero errors for all three steps. Nevertheless, every H.264 result is unusable, and even the 720p scale-aware decoder remains far from a recoverable error rate. This demonstrates that aligning macro-tile boundaries is not enough: H.264 quantization and 4:2:0 processing destroy or shift the individual coefficient parity information.
+
+**Decision:** reject this 24x24 multi-coefficient DCT-QIM design as well. The 172,800 bytes/s figure is a raw theoretical ceiling, not usable throughput. No FEC can reasonably rescue error rates in the 29–43% range.
+
+The current family of independent local-block QIM methods has now failed the H.264 acceptance profiles. The next direction should stop treating each local coefficient as an independent bit. Investigate robust global or overlapping spread-spectrum symbols, with pilot-assisted scale/rotation/phase estimation and a detector that correlates over larger areas. Before optimizing raw rate, prove a low uncoded error rate across actual multi-frame transcodes. 
