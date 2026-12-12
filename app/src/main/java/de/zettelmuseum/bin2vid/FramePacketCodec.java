@@ -12,8 +12,8 @@ import java.util.zip.CRC32;
 
 /** Bit-level packet framing and Reed-Solomon error correction. */
 public final class FramePacketCodec {
-    public static final int GRID_WIDTH = 120;
-    public static final int GRID_HEIGHT = 67;
+    public static final int GRID_WIDTH = 128;
+    public static final int GRID_HEIGHT = 72;
     public static final int CELL_COUNT = GRID_WIDTH * GRID_HEIGHT;
 
     // Each 16x16 image patch carries a four-bit phase symbol.
@@ -27,7 +27,7 @@ public final class FramePacketCodec {
     public static final int DATA_BYTES_PER_WORD = 223;
     public static final int PARITY_BYTES = 32;
     public static final int CODEWORD_BYTES = DATA_BYTES_PER_WORD + PARITY_BYTES;
-    public static final int WORDS_PER_FRAME = 15;
+    public static final int WORDS_PER_FRAME = 17;
     public static final int CODEWORD_SYMBOLS = CODEWORD_BYTES * 2;
     public static final int PAYLOAD_BYTES_PER_FRAME = DATA_BYTES_PER_WORD * WORDS_PER_FRAME;
     public static final int UNIQUE_FRAME_COPIES = 2;
@@ -35,8 +35,8 @@ public final class FramePacketCodec {
     public static final int VIDEO_WIDTH = 1920;
     public static final int VIDEO_HEIGHT = 1080;
     public static final int FRAME_RATE = 24;
-    public static final int TILE_SIZE = 16;
-    public static final int GRID_TOP = 4;
+    public static final int TILE_SIZE = 15;
+    public static final int GRID_TOP = 0;
 
     private static final byte[] MAGIC = new byte[] { 'B', '2', 'V', '2' };
     private static final GenericGF FIELD = GenericGF.QR_CODE_FIELD_256;
