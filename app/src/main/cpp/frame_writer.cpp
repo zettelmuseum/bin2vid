@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <android/bitmap.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -142,4 +143,77 @@ Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWrite(
     env->ReleasePrimitiveArrayCritical(base_u_array, base_u, JNI_ABORT);
     env->ReleasePrimitiveArrayCritical(remainder_array, remainder, JNI_ABORT);
     env->ReleasePrimitiveArrayCritical(base_y_array, base_y, JNI_ABORT);
+}
+
+
+extern "C" JNIEXPORT jintArray JNICALL
+Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSample(
+        JNIEnv* env, jclass, jobject bitmap, jintArray reference_array, jint cell_limit) {
+    if (bitmap == nullptr || reference_array == nullptr
+            || cell_limit < 1 || cell_limit > kCells) {
+        throw_io(env, "Ungültige Eingabe für die native Bilddekodierung.");
+        return nullptr;
+    }
+
+    AndroidBitmapInfo info{};
+    if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS
+            || info.width != kWidth || info.height != kHeight
+            || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888) {
+        throw_io(env, "Das dekodierte Bild muss 1920x1080 ARGB_8888 sein.");
+        return nullptr;
+    }
+
+    void* pixels = nullptr;
+    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS
+            || pixels == nullptr) {
+        throw_io(env, "Das Videobild konnte nicht für die native Dekodierung geöffnet werden.");
+        return nullptr;
+    }
+
+    jint* reference = env->GetIntArrayElements(reference_array, nullptr);
+    if (reference == nullptr) {
+        AndroidBitmap_unlockPixels(env, bitmap);
+        throw_io(env, "Nicht genügend Speicher für die native Bilddekodierung.");
+        return nullptr;
+    }
+    if (env->GetArrayLength(reference_array) != kWidth * kHeight) {
+        env->ReleaseIntArrayElements(reference_array, reference, JNI_ABORT);
+        AndroidBitmap_unlockPixels(env, bitmap);
+        throw_io(env, "Ungültige Referenzbildgröße.");
+        return nullptr;
+    }
+
+    prepare_basis();
+    auto* observed = static_cast<const uint32_t*>(pixels);
+    jint decoded[kCells];
+    for (int cell = 0; cell < cell_limit; ++cell) {
+        const int origin_x = (cell % kGridWidth) * kTile;
+        const int origin_y = (cell / kGridWidth) * kTile;
+        float correlations[4] = {0, 0, 0, 0};
+        for (int row = 0; row < kTile; ++row) {
+            const int offset = (origin_y + row) * kWidth + origin_x;
+            for (int col = 0; col < kTile; ++col) {
+                const uint32_t actual = observed[offset + col];
+                const uint32_t expected = static_cast<uint32_t>(reference[offset + col]);
+                const int actual_y = (77 * ((actual >> 16) & 255)
+                        + 150 * ((actual >> 8) & 255) + 29 * (actual & 255)) >> 8;
+                const int expected_y = (77 * ((expected >> 16) & 255)
+                        + 150 * ((expected >> 8) & 255) + 29 * (expected & 255)) >> 8;
+                const float delta = static_cast<float>(actual_y - expected_y);
+                for (int k = 0; k < 4; ++k)
+                    correlations[k] += delta * g_basis[k][row][col];
+            }
+        }
+        int symbol = 0;
+        for (int k = 0; k < 4; ++k)
+            if (correlations[k] > 0.0f) symbol |= 1 << k;
+        decoded[cell] = symbol;
+    }
+
+    AndroidBitmap_unlockPixels(env, bitmap);
+    env->ReleaseIntArrayElements(reference_array, reference, JNI_ABORT);
+    jintArray result = env->NewIntArray(kCells);
+    if (result == nullptr) return nullptr;
+    env->SetIntArrayRegion(result, 0, kCells, decoded);
+    return result;
 }
