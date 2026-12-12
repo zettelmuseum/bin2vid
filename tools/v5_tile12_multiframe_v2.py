@@ -37,9 +37,9 @@ def encode_img(base,bits,B):
   current=np.einsum("ij,xyij->xy",p,out,optimize=True)
   out+=(target-current)[:,:,None,None]*p
  return np.clip(np.rint(out.transpose(0,2,1,3).reshape(H,W)),0,255).astype(np.uint8)
-def decode_img(img,B):
+def decode_img(img,B,reference):
  if img.shape!=(H,W): img=np.asarray(Image.fromarray(img).resize((W,H),Image.Resampling.BICUBIC))
- a=img.astype(np.float32).reshape(H//T,T,W//T,T).transpose(0,2,1,3)
+ a=(img.astype(np.float32)-reference.astype(np.float32)).reshape(H//T,T,W//T,T).transpose(0,2,1,3)
  return (np.stack([np.einsum('ij,xyij->xy',p,a,optimize=True) for p in B],-1)>0).astype(np.uint8).reshape(-1)
 def ff(a):subprocess.run(a,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 def decframes(path):
@@ -55,12 +55,13 @@ def recover(bits,rs,expected,words):
  return bad==0 and data==expected,int(maxe),int(bad)
 def main():
  out=Path("v5-tile12-multiframe-v2");out.mkdir(exist_ok=True);rs=RSCodec(32);B=basis();seed=20261212
- expected=[];coded=[];gold=[]
+ expected=[];coded=[];gold=[];references=[]
  with tempfile.TemporaryDirectory() as td0:
   td=Path(td0)
   for f in range(24):
    p,w,b=encode_bits(seed,f,rs);expected.append(p);gold.append(w)
-   img=encode_img(art(seed,f),b,B);coded.append(b.reshape(-1))
+   base=np.rint(art(seed,f)).astype(np.uint8);references.append(base)
+   img=encode_img(base.astype(np.float32),b,B);coded.append(b.reshape(-1))
    Image.fromarray(img).save(td/f"frame-{f:03d}.png")
   # Lossless master avoids counting two lossy generations as one platform transcode.
   src=td/"master.mkv"
@@ -73,7 +74,7 @@ def main():
    dst=td/(name+".mkv");ff(["ffmpeg","-y","-v","error","-i",str(src),*opts,str(dst)])
    frames=decframes(dst);rows=[];matches=0;max_errors=0;failed=0
    for i in range(min(24,len(frames))):
-    got=decode_img(frames[i],B);ok,me,ba=recover(got,rs,expected[i],gold[i]);matches+=int(ok);max_errors=max(max_errors,me);failed+=ba
+    got=decode_img(frames[i],B,references[i]);ok,me,ba=recover(got,rs,expected[i],gold[i]);matches+=int(ok);max_errors=max(max_errors,me);failed+=ba
     rows.append({"frame":i,"payload_match":ok,"max_byte_errors_in_codeword":me,"failed_codewords":ba})
    result["profiles"][name]={"decoded_frames":len(frames),"exact_payload_frames":matches,"max_byte_errors_in_codeword":max_errors,"failed_codewords_total":failed,"all_24_frames_exact":len(frames)==24 and matches==24,"frame_results":rows}
   (out/"results.json").write_text(json.dumps(result,indent=2)+"\n");print(json.dumps(result,indent=2))
