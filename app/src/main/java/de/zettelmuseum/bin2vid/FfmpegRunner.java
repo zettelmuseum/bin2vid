@@ -93,6 +93,114 @@ public final class FfmpegRunner {
         }
     }
 
+    /**
+     * Starts FFmpeg with stdin/stdout pipes. The caller streams raw frames
+     * directly and must call finish() or close() exactly once.
+     */
+    public static Session startStreaming(Context context, File workingDirectory,
+                                         String... arguments) throws IOException {
+        if (context == null || workingDirectory == null || arguments == null) {
+            throw new IllegalArgumentException("FFmpeg context, directory and arguments are required.");
+        }
+        File executable = new File(
+                context.getApplicationInfo().nativeLibraryDir, "libffmpeg.so");
+        if (!executable.isFile()) {
+            throw new IOException("Bundled FFmpeg executable is missing: " + executable);
+        }
+        if (!workingDirectory.exists() && !workingDirectory.mkdirs()) {
+            throw new IOException("Cannot create FFmpeg working directory: " + workingDirectory);
+        }
+        File home = new File(context.getFilesDir(), "bin2vid-home");
+        File tmp = new File(home, "tmp");
+        if (!home.exists() && !home.mkdirs()) {
+            throw new IOException("Cannot create FFmpeg HOME: " + home);
+        }
+        if (!tmp.exists() && !tmp.mkdirs()) {
+            throw new IOException("Cannot create FFmpeg TMPDIR: " + tmp);
+        }
+        File log = File.createTempFile("ffmpeg-stream-", ".log", tmp);
+
+        ArrayList<String> command = new ArrayList<>();
+        command.add("/system/bin/sh");
+        command.add("-c");
+        command.add("target=\"$1\"; binary=\"$2\"; shift 2; exec -a \"$target\" \"$binary\" \"$@\"");
+        command.add("bin2vid");
+        command.add(new File(workingDirectory, "ffmpeg").getAbsolutePath());
+        command.add(executable.getAbsolutePath());
+        for (String argument : arguments) {
+            if (argument == null) {
+                throw new IllegalArgumentException("FFmpeg arguments must not contain null.");
+            }
+            command.add(argument);
+        }
+
+        ProcessBuilder builder = new ProcessBuilder(command);
+        builder.directory(workingDirectory);
+        builder.redirectError(log);
+        builder.environment().put("HOME", home.getAbsolutePath());
+        builder.environment().put("TMPDIR", tmp.getAbsolutePath());
+        builder.environment().put("FFMPEG_INSTALL_DIR", workingDirectory.getAbsolutePath());
+        builder.environment().put("USER", "Bin2Vid");
+        builder.environment().put("LOGNAME", "Bin2Vid");
+        builder.environment().put("USERNAME", "Bin2Vid");
+        try {
+            return new Session(builder.start(), log);
+        } catch (IOException error) {
+            //noinspection ResultOfMethodCallIgnored
+            log.delete();
+            throw error;
+        }
+    }
+
+    public static final class Session implements AutoCloseable {
+        private final Process process;
+        private final File log;
+        private boolean finished;
+
+        private Session(Process process, File log) {
+            this.process = process;
+            this.log = log;
+        }
+
+        public InputStream stdout() {
+            return process.getInputStream();
+        }
+
+        public java.io.OutputStream stdin() {
+            return process.getOutputStream();
+        }
+
+        public Result finish() throws IOException, InterruptedException {
+            if (finished) throw new IllegalStateException("FFmpeg session already finished");
+            finished = true;
+            if (!process.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
+                process.destroyForcibly();
+                process.waitFor();
+                String output = readLog(log);
+                //noinspection ResultOfMethodCallIgnored
+                log.delete();
+                throw new IOException("FFmpeg exceeded the 10-minute execution limit. " + output);
+            }
+            int exit = process.exitValue();
+            String output = readLog(log);
+            //noinspection ResultOfMethodCallIgnored
+            log.delete();
+            return new Result(exit, output);
+        }
+
+        @Override
+        public void close() {
+            if (!finished) {
+                finished = true;
+                process.destroyForcibly();
+                try { process.getInputStream().close(); } catch (IOException ignored) { }
+                try { process.getOutputStream().close(); } catch (IOException ignored) { }
+                //noinspection ResultOfMethodCallIgnored
+                log.delete();
+            }
+        }
+    }
+
     private static String readLog(File file) throws IOException {
         try (InputStream input = new FileInputStream(file);
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
