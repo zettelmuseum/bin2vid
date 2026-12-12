@@ -5,9 +5,12 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -28,6 +31,7 @@ public class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private Button encodeButton;
     private Button decodeButton;
+    private EditText quoteInput;
     private ProgressBar progressBar;
     private TextView status;
     private int mode;
@@ -56,14 +60,40 @@ public class MainActivity extends Activity {
         root.addView(title, matchWrap());
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Binärdateien als abstrakte Videokunst speichern – und aus MP4 wiederherstellen.");
+        subtitle.setText("Wähle eine Datei und gib das Zitat ein, das im Video eingeblendet wird. Aus dem MP4 lässt sich die Datei wiederherstellen.");
         subtitle.setTextColor(Color.rgb(176, 190, 202));
         subtitle.setTextSize(15);
         subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, dp(10), 0, dp(28));
+        subtitle.setPadding(0, dp(10), 0, dp(18));
         root.addView(subtitle, matchWrap());
 
-        encodeButton = makeButton("Binärdatei  →  MP4");
+        TextView quoteLabel = new TextView(this);
+        quoteLabel.setText("Zitat im Video");
+        quoteLabel.setTextColor(Color.rgb(220, 216, 205));
+        quoteLabel.setTextSize(14);
+        quoteLabel.setGravity(Gravity.START);
+        root.addView(quoteLabel, matchWrap());
+
+        quoteInput = new EditText(this);
+        quoteInput.setText("Nutze jeden Tag, denn das Leben ist nur Jetzt");
+        quoteInput.setTextColor(Color.rgb(245, 241, 229));
+        quoteInput.setHintTextColor(Color.rgb(133, 151, 169));
+        quoteInput.setTextSize(16);
+        quoteInput.setGravity(Gravity.TOP | Gravity.START);
+        quoteInput.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        quoteInput.setMinLines(2);
+        quoteInput.setMaxLines(3);
+        quoteInput.setFilters(new InputFilter[] { new InputFilter.LengthFilter(140) });
+        quoteInput.setPadding(dp(12), dp(10), dp(12), dp(10));
+        quoteInput.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                Color.rgb(91, 123, 139)));
+        LinearLayout.LayoutParams quoteParams = matchWrap();
+        quoteParams.bottomMargin = dp(18);
+        root.addView(quoteInput, quoteParams);
+
+        encodeButton = makeButton("Binärdatei  →  Zitatvideo");
         root.addView(encodeButton, matchWrap());
         encodeButton.setOnClickListener(v -> chooseBinary());
 
@@ -90,10 +120,8 @@ public class MainActivity extends Activity {
         root.addView(status, matchWrap());
 
         TextView details = new TextView(this);
-        details.setText("Die Videodatei besteht aus abstrakten Farbverläufen mit feiner Textur und redundanter Fehlerkorrektur. "
-                + "Normale Neukomprimierung kann überstanden werden; Beschneiden, Drehen, "
-                + "starke Filter oder sehr geringe Qualität können die Wiederherstellung verhindern. "
-                + "Das vollständige Video im Bildausschnitt behalten.");
+        details.setText("Das Zitat erscheint gut lesbar im unteren Bildstreifen. Die Binärdaten liegen nur im oberen Bildbereich. "
+                + "Nach einer Neukomprimierung immer prüfen, ob sich die Datei vollständig wiederherstellen lässt.");
         details.setTextColor(Color.rgb(133, 151, 169));
         details.setTextSize(12);
         details.setGravity(Gravity.CENTER);
@@ -196,6 +224,8 @@ public class MainActivity extends Activity {
                 ? "Binärdatei wird verarbeitet …"
                 : "MP4 wird gelesen …");
 
+        final String quote = jobMode == MODE_ENCODE
+                ? quoteInput.getText().toString().trim() : "";
         worker.execute(() -> {
             try {
                 VideoPipeline.ProgressListener listener = (percent, message) ->
@@ -204,7 +234,7 @@ public class MainActivity extends Activity {
                             status.setText(message);
                         });
                 if (jobMode == MODE_ENCODE) {
-                    VideoPipeline.encode(this, inputUri, outputUri, listener);
+                    VideoPipeline.encode(this, inputUri, outputUri, quote, listener);
                 } else {
                     VideoPipeline.decode(this, inputUri, outputUri, listener);
                 }
