@@ -5,7 +5,13 @@ import android.content.ContextWrapper;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.net.Uri;
-import android.test.InstrumentationTestCase;
+import android.os.ParcelFileDescriptor;
+
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -13,14 +19,21 @@ import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Random;
 
+import static org.junit.Assert.*;
+
 /**
- * Exercises the production Android MediaCodec, MediaMuxer, Bitmap, JNI writer/reader,
- * Reed-Solomon, packet assembly and file reconstruction in one real device round trip.
+ * Exercises the production FFmpeg, native packet/carrier codec and file
+ * reconstruction in one exact Android binary-video-binary round trip.
+ * Run this test on an ARM64 Android device; no emulator is required.
  */
-public final class AndroidPipelineRoundTripTest extends InstrumentationTestCase {
+@RunWith(AndroidJUnit4.class)
+public final class AndroidPipelineRoundTripTest {
+    @Test
     public void testFullCapacityBinaryVideoBinaryRoundTrip() throws Exception {
-        Context targetContext = getInstrumentation().getTargetContext();
-        final Context testContext = getInstrumentation().getContext();
+        android.app.Instrumentation instrumentation =
+                InstrumentationRegistry.getInstrumentation();
+        Context targetContext = instrumentation.getTargetContext();
+        final Context testContext = instrumentation.getContext();
         Context context = new ContextWrapper(targetContext) {
             @Override public android.content.ContentResolver getContentResolver() {
                 return testContext.getContentResolver();
@@ -30,7 +43,7 @@ public final class AndroidPipelineRoundTripTest extends InstrumentationTestCase 
         Uri videoUri = uri("video");
         Uri outputUri = uri("output");
 
-        // Exactly 24 complete v4 frames: 139,152 input bytes over one second at 24 fps.
+        // Exactly 24 complete v4 frames: 133,800 payload bytes in one second.
         byte[] source = new byte[FramePacketCodec.PAYLOAD_BYTES_PER_FRAME
                 * FramePacketCodec.FRAME_RATE];
         new Random(0xB2D2026L).nextBytes(source);
@@ -42,20 +55,19 @@ public final class AndroidPipelineRoundTripTest extends InstrumentationTestCase 
         if (video.exists()) video.delete();
         if (output.exists()) output.delete();
 
-        VideoPipeline.encode(context, inputUri, videoUri, 
+        VideoPipeline.encode(context, inputUri, videoUri,
                 "Ein vollständiger Android-Roundtrip – jedes Pixel trägt Daten.", null);
-        assertTrue("Android MediaCodec produced no MP4", video.isFile() && video.length() > 0);
+        assertTrue("FFmpeg produced no MP4", video.isFile() && video.length() > 0);
 
         VideoPipeline.decode(context, videoUri, outputUri, null);
-        assertTrue("Android decoder produced no binary file", output.isFile());
+        assertTrue("FFmpeg decoder produced no binary file", output.isFile());
         byte[] recovered = Files.readAllBytes(output.toPath());
         assertEquals("Recovered byte count differs", source.length, recovered.length);
         assertTrue("Recovered binary differs from source", Arrays.equals(source, recovered));
 
-        // The measured rate is based on bytes actually recovered, not nominal capacity.
         MediaExtractor probe = new MediaExtractor();
-        try (android.os.ParcelFileDescriptor fd = android.os.ParcelFileDescriptor.open(
-                video, android.os.ParcelFileDescriptor.MODE_READ_ONLY)) {
+        try (ParcelFileDescriptor fd = ParcelFileDescriptor.open(
+                video, ParcelFileDescriptor.MODE_READ_ONLY)) {
             probe.setDataSource(fd.getFileDescriptor());
             long durationUs = 0;
             for (int i = 0; i < probe.getTrackCount(); i++) {
