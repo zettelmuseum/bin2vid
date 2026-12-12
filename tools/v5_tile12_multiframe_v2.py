@@ -62,14 +62,15 @@ def main():
    p,w,b=encode_bits(seed,f,rs);expected.append(p);gold.append(w)
    img=encode_img(art(seed,f),b,B);coded.append(b.reshape(-1))
    Image.fromarray(img).save(td/f"frame-{f:03d}.png")
-  src=td/"source.mp4"
-  ff(["ffmpeg","-y","-v","error","-framerate","24","-i",str(td/"frame-%03d.png"),"-frames:v","24","-c:v","libx264","-b:v","8M","-maxrate","8M","-bufsize","16M","-pix_fmt","yuv420p",str(src)])
+  # Lossless master avoids counting two lossy generations as one platform transcode.
+  src=td/"master.mkv"
+  ff(["ffmpeg","-y","-v","error","-framerate","24","-i",str(td/"frame-%03d.png"),"-frames:v","24","-c:v","ffv1","-level","3","-pix_fmt","yuv444p",str(src)])
   tests=[("h264_1080p_4m",["-c:v","libx264","-b:v","4M","-maxrate","4M","-bufsize","8M","-pix_fmt","yuv420p"]),
          ("h264_720p_2m",["-vf","scale=1280:720:flags=lanczos","-c:v","libx264","-b:v","2M","-maxrate","2M","-bufsize","4M","-pix_fmt","yuv420p"]),
          ("vp9_1080p_4m",["-c:v","libvpx-vp9","-b:v","4M","-pix_fmt","yuv420p"])]
   result={"frames":24,"fps":24,"payload_bytes_per_frame":PAYLOAD,"nominal_payload_bytes_per_second":PAYLOAD*24,"profiles":{}}
   for name,opts in tests:
-   dst=td/(name+".mp4");ff(["ffmpeg","-y","-v","error","-i",str(src),*opts,str(dst)])
+   dst=td/(name+".mkv");ff(["ffmpeg","-y","-v","error","-i",str(src),*opts,str(dst)])
    frames=decframes(dst);rows=[];matches=0;max_errors=0;failed=0
    for i in range(min(24,len(frames))):
     got=decode_img(frames[i],B);ok,me,ba=recover(got,rs,expected[i],gold[i]);matches+=int(ok);max_errors=max(max_errors,me);failed+=ba
