@@ -7,7 +7,8 @@ on:
       - "tools/v5_tile12_probe.py"
       - "tools/v5_tile12_fec_probe.py"
       - "tools/v5_tile12_multiframe_probe.py"
-      - "tools/v5_tile12_multiframe_v2.py"\n      - "tools/v5_tile12_multiframe_v3.py"
+      - "tools/v5_tile12_multiframe_v2.py"
+      - "tools/v5_tile12_multiframe_v3.py"
       - "tools/v5_artwork_gallery.py"
       - ".github/workflows/v5-probe.yml"
   push:
@@ -45,7 +46,9 @@ jobs:
         run: python3 tools/v5_tile12_multiframe_probe.py
       - name: Run 24-frame static-art high-bitrate transcode test
         run: python3 tools/v5_tile12_multiframe_v2.py
-      - name: Run lossless-master temporal prediction diagnostics\n        run: python3 tools/v5_tile12_multiframe_v3.py\n      - name: Generate artwork and quote gallery
+      - name: Run lossless-master temporal prediction diagnostics
+        run: python3 tools/v5_tile12_multiframe_v3.py
+      - name: Generate artwork and quote gallery
         run: python3 tools/v5_artwork_gallery.py --out v5-art-gallery
       - name: Upload measurements
         uses: actions/upload-artifact@v4
@@ -55,7 +58,8 @@ jobs:
             v5-tile12/
             v5-tile12-fec/
             v5-tile12-multiframe/
-            v5-tile12-multiframe-v2/\n            v5-tile12-multiframe-v3/
+            v5-tile12-multiframe-v2/
+            v5-tile12-multiframe-v3/
             v5-art-gallery/
           if-no-files-found: error
           retention-days: 3
