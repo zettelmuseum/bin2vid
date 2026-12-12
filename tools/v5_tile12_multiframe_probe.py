@@ -29,14 +29,14 @@ def encode_bits(seed,frame,rs):
  grid=np.zeros(TOTAL,np.uint8);grid[:USED]=bits
  return payload,words,grid.reshape(H//T,W//T,4)
 def encode_img(base,bits,B):
- out=base.copy()
- for ty in range(H//T):
-  for tx in range(W//T):
-   sl=np.s_[ty*T:(ty+1)*T,tx*T:(tx+1)*T];tile=out[sl]
-   for k,b in enumerate(bits[ty,tx]):
-    p=B[k];tile+=(float((1 if b else -1)*AMP)-float(np.sum(tile*p)))*p
-   out[sl]=tile
- return np.clip(np.rint(out),0,255).astype(np.uint8)
+ # Vectorized equivalent of the native writer: update each orthogonal
+ # carrier over all 14,400 tiles, avoiding millions of Python tile loops.
+ out=base.copy().reshape(H//T,T,W//T,T).transpose(0,2,1,3)
+ for k,p in enumerate(B):
+  target=np.where(bits[:,:,k]>0,AMP,-AMP)
+  current=np.einsum("ij,xyij->xy",p,out,optimize=True)
+  out+=(target-current)[:,:,None,None]*p
+ return np.clip(np.rint(out.transpose(0,2,1,3).reshape(H,W)),0,255).astype(np.uint8)
 def decode_img(img,B):
  if img.shape!=(H,W): img=np.asarray(Image.fromarray(img).resize((W,H),Image.Resampling.BICUBIC))
  a=img.astype(np.float32).reshape(H//T,T,W//T,T).transpose(0,2,1,3)
