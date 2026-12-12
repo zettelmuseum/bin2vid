@@ -8,7 +8,7 @@ from reedsolo import RSCodec
 
 W,H,T=1920,1080,12
 CARRIERS=((0,1),(1,0),(1,1),(0,2)); AMP=52.0
-WORDS,K,N=28,223,255
+WORDS,K,N=26,223,255
 PAYLOAD=WORDS*K; USED=WORDS*N*8; TOTAL=(H//T)*(W//T)*4
 FRAMES=24
 
@@ -94,7 +94,7 @@ def main():
    "vp9_8m_all_i":["-c:v","libvpx-vp9","-b:v","8M","-g","1","-pix_fmt","yuv420p"],
    "h264_12m_ip_720p":["-vf","scale=1280:720:flags=lanczos","-c:v","libx264","-b:v","12M","-maxrate","12M","-bufsize","24M","-g","48","-pix_fmt","yuv420p"],
    "vp9_8m_all_i_720p":["-vf","scale=1280:720:flags=lanczos","-c:v","libvpx-vp9","-b:v","8M","-g","1","-pix_fmt","yuv420p"]}
-  result={"payload_bytes_per_frame":PAYLOAD,"nominal_bytes_per_second":PAYLOAD*24,"quote_overlay":"large centered foreground panel","downscale_test":"720p 1280x720 encode, then decoder-style upscale to 1920x1080 before tile correlation","profiles":{}}
+  result={"payload_bytes_per_frame":PAYLOAD,"nominal_bytes_per_second":PAYLOAD*24,"matches_android_codec":True,"android_words_per_frame":26,"quote_overlay":"large centered foreground panel","downscale_test":"720p 1280x720 encode, then decoder-style upscale to 1920x1080 before tile correlation","profiles":{}}
   for name,opts in profiles.items():
    dst=td/(name+".mkv"); ff(["ffmpeg","-y","-v","error","-i",str(master),*opts,str(dst)])
    raw=subprocess.check_output(["ffmpeg","-v","error","-i",str(dst),"-vsync","0","-vf",f"scale={W}:{H}:flags=bicubic","-f","rawvideo","-pix_fmt","rgb24","-"])
