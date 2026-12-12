@@ -33,6 +33,15 @@ final class NativeFrameWriter {
                 baseY, remainder, baseU, baseV, symbols);
     }
 
+    static void writeRaw(byte[] yuv, byte[] baseY, byte[] baseU,
+                         byte[] baseV, int[] symbols) throws IOException {
+        nativeWriteRaw(yuv, baseY, baseU, baseV, symbols);
+    }
+
+    private static native void nativeWriteRaw(byte[] yuv, byte[] baseY,
+                                               byte[] baseU, byte[] baseV,
+                                               int[] symbols);
+
     private static native void nativeWrite(
             ByteBuffer y, int yPosition, int yRowStride, int yPixelStride,
             ByteBuffer u, int uPosition, int uRowStride, int uPixelStride,
