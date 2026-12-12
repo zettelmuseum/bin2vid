@@ -120,7 +120,8 @@ public class FramePacketCodecTest {
     public void quoteIsTruncatedOnlyAtUtf8CodePointBoundaries() {
         String normalized = FramePacketCodec.normalizeQuote("ä".repeat(80));
         assertEquals(72, normalized.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
-        assertFalse(normalized.endsWith("\\uFFFD"));
+        assertEquals(36, normalized.length());
+        assertFalse(Character.isHighSurrogate(normalized.charAt(normalized.length() - 1)));
     }
 
     private static int[] legacyV2Frame(byte[] source) {
