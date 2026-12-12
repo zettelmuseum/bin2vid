@@ -16,6 +16,10 @@ static uint64_t hash_pixels(const std::vector<uint32_t>& pixels) {
 
 int main() {
     const std::string font = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf";
+    std::vector<unsigned char> font_bytes;
+    stbtt_fontinfo font_info{};
+    const bool font_ok = bin2vid::art_load_font(font, font_bytes, font_info);
+    std::printf("font loaded=%d bytes=%zu\\n", font_ok ? 1 : 0, font_bytes.size());
     const auto first = bin2vid::render_artwork(
             "Jeder Augenblick ist ein Anfang.", 0x12345678u, font);
     const auto same = bin2vid::render_artwork(
