@@ -5,7 +5,8 @@ on:
     branches: [v5-prototype]
     paths:
       - "tools/v5_tile12_probe.py"
-      - "tools/v5_tile12_fec_probe.py"\n      - "tools/v5_tile12_multiframe_probe.py"
+      - "tools/v5_tile12_fec_probe.py"
+      - "tools/v5_tile12_multiframe_probe.py"
       - "tools/v5_artwork_gallery.py"
       - ".github/workflows/v5-probe.yml"
   workflow_dispatch:
@@ -25,23 +26,23 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg python3-numpy python3-pil
       - name: Run 12px scale-aware low-frequency tile probe
-        run: |
-          python3 tools/v5_tile12_probe.py --out v5-tile12
+        run: python3 tools/v5_tile12_probe.py --out v5-tile12
       - name: Install Reed-Solomon test dependency
         run: python3 -m pip install --break-system-packages reedsolo
       - name: Run end-to-end RS payload recovery gate
-        run: |
-          python3 tools/v5_tile12_fec_probe.py
-      - name: Run 24-frame changing-payload test\n        run: |\n          python3 tools/v5_tile12_multiframe_probe.py\n      - name: Generate artwork and quote gallery
-        run: |
-          python3 tools/v5_artwork_gallery.py --out v5-art-gallery
+        run: python3 tools/v5_tile12_fec_probe.py
+      - name: Run 24-frame changing-payload test
+        run: python3 tools/v5_tile12_multiframe_probe.py
+      - name: Generate artwork and quote gallery
+        run: python3 tools/v5_artwork_gallery.py --out v5-art-gallery
       - name: Upload measurements
         uses: actions/upload-artifact@v4
         with:
           name: bin2vid-v5-tile12-probe
           path: |
             v5-tile12/
-            v5-tile12-fec/\n            v5-tile12-multiframe/
+            v5-tile12-fec/
+            v5-tile12-multiframe/
             v5-art-gallery/
           if-no-files-found: error
           retention-days: 3
