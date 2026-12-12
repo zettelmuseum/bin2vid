@@ -54,7 +54,7 @@ jobs:
             rm /tmp/gradle-8.9.zip
           fi
 
-      - name: Test and build APK (format v2)
+      - name: Test and build APK (128x72 full-HD format)
         run: |
           /tmp/gradle-8.9/bin/gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug
 
