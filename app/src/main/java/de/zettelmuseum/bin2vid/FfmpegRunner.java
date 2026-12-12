@@ -73,6 +73,7 @@ public final class FfmpegRunner {
         builder.redirectInput(new File("/dev/null"));
         builder.environment().put("HOME", home.getAbsolutePath());
         builder.environment().put("TMPDIR", tmp.getAbsolutePath());
+        builder.environment().put("FFMPEG_INSTALL_DIR", workingDirectory.getAbsolutePath());
         builder.environment().put("USER", "Bin2Vid");
         builder.environment().put("LOGNAME", "Bin2Vid");
         builder.environment().put("USERNAME", "Bin2Vid");
