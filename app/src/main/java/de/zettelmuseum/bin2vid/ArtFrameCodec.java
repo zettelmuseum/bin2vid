@@ -1,9 +1,9 @@
 package de.zettelmuseum.bin2vid;
 
 import android.graphics.Bitmap;
-import android.graphics.ImageFormat;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ImageFormat;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
@@ -15,33 +15,31 @@ import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
+
 import java.io.IOException;
 import java.nio.ByteBuffer;
-
 import java.util.Arrays;
+import java.util.Random;
 
-/**
- * Creates a continuous abstract artwork and carries symbols in low-amplitude
- * phase variations of its fine luminance texture. No visible tile outlines are drawn.
- */
+/** Seeded quote artwork with the data carrier embedded across the entire image. */
 public final class ArtFrameCodec {
     private static final int WIDTH = FramePacketCodec.VIDEO_WIDTH;
     private static final int HEIGHT = FramePacketCodec.VIDEO_HEIGHT;
     private static final int TILE = FramePacketCodec.TILE_SIZE;
-    private static final int TOP = FramePacketCodec.GRID_TOP;
     private static final int AMPLITUDE = 11;
-    private static final int QUOTE_TOP = FramePacketCodec.DATA_GRID_HEIGHT * TILE;
-    private static final int QUOTE_HEIGHT = FramePacketCodec.QUOTE_HEIGHT;
-    private static final int[][][][] DELTA = new int[4][4][TILE][TILE];
+    private static final int BOOTSTRAP_SAFE_TOP = 112;
 
     private static final double[] COS = new double[TILE];
     private static final double[] SIN = new double[TILE];
     private static final double[] PHASE_COS = { 1.0, 0.0, -1.0, 0.0 };
     private static final double[] PHASE_SIN = { 0.0, 1.0, 0.0, -1.0 };
     private static final int[] GRAY_TO_BINARY = { 0, 1, 3, 2 };
+    private static final int[][][][] DELTA = new int[4][4][TILE][TILE];
 
-    private static Bitmap cachedBase;
-    private static int[] cachedBasePixels;
+    private static int[] cachedBootstrapPixels;
+    private static int[] cachedReferencePixels;
+    private static int cachedReferenceSeed = Integer.MIN_VALUE;
+    private static String cachedReferenceQuote;
 
     static {
         for (int i = 0; i < TILE; i++) {
@@ -49,15 +47,13 @@ public final class ArtFrameCodec {
             COS[i] = Math.cos(angle);
             SIN[i] = Math.sin(angle);
         }
-        for (int phaseX = 0; phaseX < 4; phaseX++) {
-            for (int phaseY = 0; phaseY < 4; phaseY++) {
+        for (int px = 0; px < 4; px++) {
+            for (int py = 0; py < 4; py++) {
                 for (int y = 0; y < TILE; y++) {
-                    double vertical = COS[y] * PHASE_COS[phaseY]
-                            - SIN[y] * PHASE_SIN[phaseY];
+                    double vertical = COS[y] * PHASE_COS[py] - SIN[y] * PHASE_SIN[py];
                     for (int x = 0; x < TILE; x++) {
-                        double horizontal = COS[x] * PHASE_COS[phaseX]
-                                - SIN[x] * PHASE_SIN[phaseX];
-                        DELTA[phaseX][phaseY][y][x] =
+                        double horizontal = COS[x] * PHASE_COS[px] - SIN[x] * PHASE_SIN[px];
+                        DELTA[px][py][y][x] =
                                 (int) Math.round(AMPLITUDE * (horizontal + vertical));
                     }
                 }
@@ -67,14 +63,10 @@ public final class ArtFrameCodec {
 
     private ArtFrameCodec() { }
 
-    /**
-     * Creates the static quote artwork once. The quote lives in a dedicated
-     * 120-pixel footer outside the 64-row data grid.
-     */
-    public static YuvBase prepareBaseYuv(String quote) {
-        Bitmap bitmap = createBaseArtwork();
-        drawQuote(new Canvas(bitmap), quote);
-
+    /** Prepare the unique, quote-bearing picture once per video. */
+    public static YuvBase prepareBaseYuv(String quote, int visualSeed) {
+        Bitmap bitmap = createSeededArtwork(visualSeed);
+        drawQuote(new Canvas(bitmap), quote, visualSeed);
         int[] pixels = new int[WIDTH * HEIGHT];
         bitmap.getPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
         bitmap.recycle();
@@ -107,10 +99,8 @@ public final class ArtFrameCodec {
                         int red = (pixel >>> 16) & 0xFF;
                         int green = (pixel >>> 8) & 0xFF;
                         int blue = pixel & 0xFF;
-                        sumU += clamp(((-38 * red - 74 * green + 112 * blue + 128)
-                                >> 8) + 128);
-                        sumV += clamp(((112 * red - 94 * green - 18 * blue + 128)
-                                >> 8) + 128);
+                        sumU += clamp(((-38 * red - 74 * green + 112 * blue + 128) >> 8) + 128);
+                        sumV += clamp(((112 * red - 94 * green - 18 * blue + 128) >> 8) + 128);
                     }
                 }
                 int chroma = (y / 2) * (WIDTH / 2) + x / 2;
@@ -122,10 +112,7 @@ public final class ArtFrameCodec {
         return new YuvBase(yPlane, yRemainder, uPlane, vPlane);
     }
 
-    /**
-     * Writes a frame directly to the encoder's YUV planes. The artwork and
-     * chroma planes are precomputed once; each packet changes luma only.
-     */
+    /** Writes the phase carrier over every tile, including the pixels beneath the quote glyphs. */
     public static void writeToImage(int[] symbols, YuvBase base, Image image)
             throws IOException {
         if (symbols == null || symbols.length != FramePacketCodec.CELL_COUNT) {
@@ -140,23 +127,34 @@ public final class ArtFrameCodec {
             throw new IOException("Der Video-Encoder liefert keine drei YUV-Ebenen.");
         }
 
-        // The data grid covers the top 960 rows; copy the quote footer
-        // separately so it is present in the encoder's Y plane as well.
-        copyPlaneRegion(planes[0], base.y, WIDTH, HEIGHT,
-                QUOTE_TOP, FramePacketCodec.QUOTE_HEIGHT);
-
         ByteBuffer yBuffer = planes[0].getBuffer();
         int yBase = yBuffer.position();
         int yRowStride = planes[0].getRowStride();
         int yPixelStride = planes[0].getPixelStride();
 
-        for (int cell = 0; cell < FramePacketCodec.RENDER_CELL_COUNT; cell++) {
+        if (yPixelStride == 1) {
+            ByteBuffer output = yBuffer.duplicate();
+            for (int y = 0; y < HEIGHT; y++) {
+                output.position(yBase + y * yRowStride);
+                output.put(base.y, y * WIDTH, WIDTH);
+            }
+        } else {
+            for (int y = 0; y < HEIGHT; y++) {
+                int targetRow = yBase + y * yRowStride;
+                int sourceRow = y * WIDTH;
+                for (int x = 0; x < WIDTH; x++) {
+                    yBuffer.put(targetRow + x * yPixelStride, base.y[sourceRow + x]);
+                }
+            }
+        }
+
+        for (int cell = 0; cell < FramePacketCodec.CELL_COUNT; cell++) {
             int symbol = symbols[cell] & 0x0F;
             int phaseX = (gray(symbol & 3) + basePhaseX(cell)) & 3;
             int phaseY = (gray((symbol >>> 2) & 3) + basePhaseY(cell)) & 3;
             int[][] pattern = DELTA[phaseX][phaseY];
             int tileX = (cell % FramePacketCodec.GRID_WIDTH) * TILE;
-            int tileY = TOP + (cell / FramePacketCodec.GRID_WIDTH) * TILE;
+            int tileY = (cell / FramePacketCodec.GRID_WIDTH) * TILE;
 
             for (int y = 0; y < TILE; y++) {
                 int sourceRow = (tileY + y) * WIDTH + tileX;
@@ -175,98 +173,23 @@ public final class ArtFrameCodec {
         copyPlane(planes[2], base.v, WIDTH / 2, HEIGHT / 2);
     }
 
-    private static void copyPlane(Image.Plane plane, byte[] source, int width, int height)
-            throws IOException {
-        copyPlaneRegion(plane, source, width, height, 0, height);
+    /** Samples only the header region against its invariant background; used to learn quote and seed. */
+    public static int[] sampleBootstrap(Bitmap source) {
+        return sampleWithReference(source, bootstrapPixels(), FramePacketCodec.BOOTSTRAP_CELLS);
     }
 
-    private static void copyPlaneRegion(Image.Plane plane, byte[] source,
-                                        int width, int sourceHeight,
-                                        int startY, int regionHeight) throws IOException {
-        ByteBuffer buffer = plane.getBuffer();
-        int base = buffer.position();
-        int rowStride = plane.getRowStride();
-        int pixelStride = plane.getPixelStride();
-        for (int y = startY; y < startY + regionHeight && y < sourceHeight; y++) {
-            int sourceRow = y * width;
-            int targetRow = base + y * rowStride;
-            for (int x = 0; x < width; x++) {
-                buffer.put(targetRow + x * pixelStride, source[sourceRow + x]);
-            }
-        }
+    /** Samples the full video against the exact per-video artwork and quote recovered from its header. */
+    public static int[] sample(Bitmap source, String quote, int visualSeed) {
+        return sampleWithReference(source, seededReferencePixels(quote, visualSeed),
+                FramePacketCodec.CELL_COUNT);
     }
 
-    private static void drawQuote(Canvas canvas, String text) {
-        String quote = text == null ? "" : text.trim();
-        if (quote.isEmpty()) {
-            quote = "Nutze jeden Tag, denn das Leben ist nur Jetzt";
-        }
-        if (quote.length() > 140) {
-            quote = quote.substring(0, 140).trim();
-        }
-
-        Paint shade = new Paint(Paint.ANTI_ALIAS_FLAG);
-        shade.setShader(new LinearGradient(0, QUOTE_TOP, 0, HEIGHT,
-                new int[] { 0xA50D1723, 0xF20D1723 },
-                null, Shader.TileMode.CLAMP));
-        canvas.drawRect(0, QUOTE_TOP, WIDTH, HEIGHT, shade);
-
-        Paint accent = new Paint(Paint.ANTI_ALIAS_FLAG);
-        accent.setColor(0xB9D7B98D);
-        canvas.drawRoundRect(82, QUOTE_TOP + 22, 88, HEIGHT - 22,
-                3, 3, accent);
-
-        TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-        paint.setColor(0xFFF7F1E5);
-        paint.setTypeface(Typeface.create("serif", Typeface.BOLD));
-        paint.setShadowLayer(3.0f, 0.0f, 2.0f, 0xB0000000);
-
-        int availableWidth = WIDTH - 220;
-        float textSize = quote.length() > 90 ? 30.0f
-                : quote.length() > 58 ? 36.0f : 44.0f;
-        StaticLayout layout = buildQuoteLayout(quote, paint, availableWidth, textSize);
-        while (layout.getHeight() > QUOTE_HEIGHT - 16 && textSize > 22.0f) {
-            textSize -= 2.0f;
-            layout = buildQuoteLayout(quote, paint, availableWidth, textSize);
-        }
-
-        canvas.save();
-        canvas.translate(110, QUOTE_TOP + (QUOTE_HEIGHT - layout.getHeight()) / 2.0f);
-        layout.draw(canvas);
-        canvas.restore();
-    }
-
-    private static StaticLayout buildQuoteLayout(String quote, TextPaint paint,
-                                                  int width, float textSize) {
-        paint.setTextSize(textSize);
-        return StaticLayout.Builder.obtain(quote, 0, quote.length(), paint, width)
-                .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setIncludePad(false)
-                .setLineSpacing(0.0f, 0.95f)
-                .setMaxLines(2)
-                .setEllipsize(TextUtils.TruncateAt.END)
-                .build();
-    }
-
-    public static final class YuvBase {
-        private final byte[] y;
-        private final byte[] remainder;
-        private final byte[] u;
-        private final byte[] v;
-
-        private YuvBase(byte[] y, byte[] remainder, byte[] u, byte[] v) {
-            this.y = y;
-            this.remainder = remainder;
-            this.u = u;
-            this.v = v;
-        }
-    }
-
-    /**
-     * Reconstructs the four phase bits per tile by correlating against the
-     * known continuous artwork. Scaling is normalized before sampling.
-     */
+    /** Legacy sampler for v2/v3 videos. */
     public static int[] sample(Bitmap source) {
+        return sampleWithReference(source, bootstrapPixels(), FramePacketCodec.CELL_COUNT);
+    }
+
+    private static int[] sampleWithReference(Bitmap source, int[] base, int cellLimit) {
         if (source == null || source.isRecycled()
                 || source.getWidth() < 320 || source.getHeight() < 180) {
             throw new IllegalArgumentException("Video frame is too small");
@@ -278,30 +201,23 @@ public final class ArtFrameCodec {
             normalized = Bitmap.createScaledBitmap(source, WIDTH, HEIGHT, true);
             recycleNormalized = normalized != source;
         }
-
         try {
             int[] observed = new int[WIDTH * HEIGHT];
             normalized.getPixels(observed, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
-            int[] base = basePixels();
             int[] result = new int[FramePacketCodec.CELL_COUNT];
 
-            for (int cell = 0; cell < result.length; cell++) {
+            for (int cell = 0; cell < cellLimit; cell++) {
                 int tileX = (cell % FramePacketCodec.GRID_WIDTH) * TILE;
-                int tileY = TOP + (cell / FramePacketCodec.GRID_WIDTH) * TILE;
-                double xCos = 0.0;
-                double xSin = 0.0;
-                double yCos = 0.0;
-                double ySin = 0.0;
+                int tileY = (cell / FramePacketCodec.GRID_WIDTH) * TILE;
+                double xCos = 0.0, xSin = 0.0, yCos = 0.0, ySin = 0.0;
 
                 for (int y = 0; y < TILE; y++) {
                     int row = (tileY + y) * WIDTH + tileX;
-                    double cy = COS[y];
-                    double sy = SIN[y];
+                    double cy = COS[y], sy = SIN[y];
                     for (int x = 0; x < TILE; x++) {
                         int index = row + x;
                         int delta = luma(observed[index]) - luma(base[index]);
-                        double cx = COS[x];
-                        double sx = SIN[x];
+                        double cx = COS[x], sx = SIN[x];
                         xCos += delta * cx;
                         xSin += delta * sx;
                         yCos += delta * cy;
@@ -313,77 +229,150 @@ public final class ArtFrameCodec {
                         - basePhaseX(cell) + 4) & 3;
                 int phaseY = (nearestPhase(Math.atan2(-ySin, yCos))
                         - basePhaseY(cell) + 4) & 3;
-                int valueX = GRAY_TO_BINARY[phaseX];
-                int valueY = GRAY_TO_BINARY[phaseY];
-                result[cell] = valueX | (valueY << 2);
+                result[cell] = GRAY_TO_BINARY[phaseX] | (GRAY_TO_BINARY[phaseY] << 2);
             }
             return result;
         } finally {
-            if (recycleNormalized) {
-                normalized.recycle();
-            }
+            if (recycleNormalized) normalized.recycle();
         }
     }
 
-    private static int gray(int binary) {
-        return binary ^ (binary >>> 1);
-    }
-
-    // Tile-specific fixed phase offsets make even low-entropy inputs render as varied texture.
-    private static int basePhaseX(int cell) {
-        int value = cell * 0x45D9F3B + 0x27100001;
-        value ^= value >>> 16;
-        return (value >>> 30) & 3;
-    }
-
-    private static int basePhaseY(int cell) {
-        int value = cell * 0x119DE1F3 + 0x6A09E667;
-        value ^= value >>> 13;
-        return (value >>> 28) & 3;
-    }
-
-    private static int nearestPhase(double angle) {
-        if (angle < 0) {
-            angle += 2.0 * Math.PI;
-        }
-        int phase = (int) Math.round(angle / (Math.PI / 2.0));
-        return phase & 3;
-    }
-
-    private static int luma(int colour) {
-        return (77 * Color.red(colour) + 150 * Color.green(colour)
-                + 29 * Color.blue(colour)) >> 8;
-    }
-
-    private static int clamp(int value) {
-        return value < 0 ? 0 : (value > 255 ? 255 : value);
-    }
-
-    private static int[] basePixels() {
+    private static int[] bootstrapPixels() {
         synchronized (ArtFrameCodec.class) {
-            if (cachedBasePixels == null) {
-                cachedBase = createBaseArtwork();
-                cachedBasePixels = new int[WIDTH * HEIGHT];
-                cachedBase.getPixels(cachedBasePixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
-                cachedBase.recycle();
-                cachedBase = null;
+            if (cachedBootstrapPixels == null) {
+                Bitmap bitmap = createBaseArtwork();
+                cachedBootstrapPixels = new int[WIDTH * HEIGHT];
+                bitmap.getPixels(cachedBootstrapPixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
+                bitmap.recycle();
             }
-            return cachedBasePixels;
+            return cachedBootstrapPixels;
         }
+    }
+
+    private static int[] seededReferencePixels(String quote, int seed) {
+        String normalizedQuote = FramePacketCodec.normalizeQuote(quote);
+        synchronized (ArtFrameCodec.class) {
+            if (cachedReferencePixels == null || cachedReferenceSeed != seed
+                    || !normalizedQuote.equals(cachedReferenceQuote)) {
+                Bitmap bitmap = createSeededArtwork(seed);
+                drawQuote(new Canvas(bitmap), normalizedQuote, seed);
+                cachedReferencePixels = new int[WIDTH * HEIGHT];
+                bitmap.getPixels(cachedReferencePixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
+                bitmap.recycle();
+                cachedReferenceSeed = seed;
+                cachedReferenceQuote = normalizedQuote;
+            }
+            return cachedReferencePixels;
+        }
+    }
+
+    private static Bitmap createSeededArtwork(int seed) {
+        Bitmap bitmap = createBaseArtwork();
+        Canvas canvas = new Canvas(bitmap);
+        Random random = new Random(((long) seed << 32) ^ (seed * 0x9E3779B97F4A7C15L));
+        canvas.save();
+        canvas.clipRect(0, BOOTSTRAP_SAFE_TOP, WIDTH, HEIGHT);
+
+        int[][] palettes = {
+                { 0xA84C9C9C, 0x557A6B83, 0x008F6A87 },
+                { 0xA97E9A75, 0x557B879B, 0x008A6F8C },
+                { 0xA98E6A87, 0x557F9DB0, 0x008B9C9C },
+                { 0xA96F8E9B, 0x557E6B61, 0x008C7A83 },
+                { 0xA99B8068, 0x557D9E91, 0x008A7B9C },
+                { 0xA97F9DB0, 0x557E6B8C, 0x008D8B74 }
+        };
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        for (int i = 0; i < 7; i++) {
+            float x = 90 + random.nextFloat() * (WIDTH - 180);
+            float y = BOOTSTRAP_SAFE_TOP + 80 + random.nextFloat() * (HEIGHT - BOOTSTRAP_SAFE_TOP - 160);
+            float radius = 180 + random.nextFloat() * 520;
+            drawGlow(canvas, paint, x, y, radius, palettes[random.nextInt(palettes.length)]);
+        }
+
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        for (int i = 0; i < 4; i++) {
+            float x0 = -100 + random.nextFloat() * 250;
+            float y0 = BOOTSTRAP_SAFE_TOP + random.nextFloat() * 800;
+            float x1 = WIDTH * random.nextFloat();
+            float y1 = BOOTSTRAP_SAFE_TOP + random.nextFloat() * 800;
+            float x2 = WIDTH * random.nextFloat();
+            float y2 = BOOTSTRAP_SAFE_TOP + random.nextFloat() * 800;
+            float x3 = WIDTH + 100 - random.nextFloat() * 250;
+            float y3 = BOOTSTRAP_SAFE_TOP + random.nextFloat() * 800;
+            Path ribbon = new Path();
+            ribbon.moveTo(x0, y0);
+            ribbon.cubicTo(x1, y1, x2, y2, x3, y3);
+            paint.setStrokeWidth(10 + random.nextFloat() * 42);
+            paint.setColor((random.nextBoolean() ? 0x22 : 0x15) | 0x00FFFFFF);
+            paint.setColor(random.nextBoolean() ? 0x22FFFFFF : 0x187FBDD0);
+            canvas.drawPath(ribbon, paint);
+        }
+        canvas.restore();
+        return bitmap;
+    }
+
+    private static void drawQuote(Canvas canvas, String text, int seed) {
+        String quote = FramePacketCodec.normalizeQuote(text);
+        TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        paint.setColor(0xFFF8F3E9);
+        String family = (seed & 1) == 0 ? "serif" : "sans-serif";
+        paint.setTypeface(Typeface.create(family, Typeface.BOLD_ITALIC));
+        paint.setShadowLayer(7.0f, 0.0f, 3.0f, 0xD0000000);
+
+        float textSize = quote.length() > 58 ? 58.0f
+                : quote.length() > 42 ? 70.0f : 86.0f;
+        StaticLayout layout = buildQuoteLayout(quote, paint, textSize);
+        while ((layout.getHeight() > 520 || layout.getLineCount() > 4) && textSize > 40.0f) {
+            textSize -= 2.0f;
+            layout = buildQuoteLayout(quote, paint, textSize);
+        }
+
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        paint.setStrokeWidth(8.0f);
+        paint.setColor(0xC0101720);
+        canvas.save();
+        canvas.translate(0, (HEIGHT - layout.getHeight()) / 2.0f);
+        layout.draw(canvas);
+        canvas.restore();
+
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFFF8F3E9);
+        paint.setShadowLayer(7.0f, 0.0f, 3.0f, 0xC0000000);
+        canvas.save();
+        canvas.translate(0, (HEIGHT - layout.getHeight()) / 2.0f);
+        layout.draw(canvas);
+        canvas.restore();
+    }
+
+    private static StaticLayout buildQuoteLayout(String quote, TextPaint paint, float size) {
+        paint.setTextSize(size);
+        return StaticLayout.Builder.obtain(quote, 0, quote.length(), paint, WIDTH - 240)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setIncludePad(false)
+                .setLineSpacing(3.0f, 1.05f)
+                .setMaxLines(4)
+                .setEllipsize(TextUtils.TruncateAt.END)
+                .build();
+    }
+
+    private static void drawGlow(Canvas canvas, Paint paint, float x, float y,
+                                 float radius, int[] colours) {
+        paint.setShader(new RadialGradient(x, y, radius, colours, null,
+                Shader.TileMode.CLAMP));
+        canvas.drawCircle(x, y, radius, paint);
+        paint.setShader(null);
     }
 
     private static Bitmap createBaseArtwork() {
         Bitmap bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
-
-        paint.setShader(new android.graphics.LinearGradient(
-                0, 0, WIDTH, HEIGHT,
-                new int[] {
-                        0xFF24384E, 0xFF416C77, 0xFF8F8A78, 0xFFBE9275, 0xFFE0C9A0
-                },
-                new float[] { 0.0f, 0.26f, 0.54f, 0.78f, 1.0f },
-                Shader.TileMode.CLAMP));
+        paint.setShader(new LinearGradient(0, 0, WIDTH, HEIGHT,
+                new int[] { 0xFF24384E, 0xFF416C77, 0xFF8F8A78, 0xFFBE9275, 0xFFE0C9A0 },
+                new float[] { 0.0f, 0.26f, 0.54f, 0.78f, 1.0f }, Shader.TileMode.CLAMP));
         canvas.drawRect(0, 0, WIDTH, HEIGHT, paint);
         paint.setShader(null);
 
@@ -429,11 +418,60 @@ public final class ArtFrameCodec {
         return bitmap;
     }
 
-    private static void drawGlow(Canvas canvas, Paint paint, float x, float y,
-                                 float radius, int[] colours) {
-        paint.setShader(new RadialGradient(x, y, radius, colours, null,
-                Shader.TileMode.CLAMP));
-        canvas.drawCircle(x, y, radius, paint);
-        paint.setShader(null);
+    private static void copyPlane(Image.Plane plane, byte[] source, int width, int height) {
+        ByteBuffer buffer = plane.getBuffer();
+        int base = buffer.position();
+        int rowStride = plane.getRowStride();
+        int pixelStride = plane.getPixelStride();
+        if (pixelStride == 1) {
+            ByteBuffer output = buffer.duplicate();
+            for (int y = 0; y < height; y++) {
+                output.position(base + y * rowStride);
+                output.put(source, y * width, width);
+            }
+        } else {
+            for (int y = 0; y < height; y++) {
+                int targetRow = base + y * rowStride;
+                int sourceRow = y * width;
+                for (int x = 0; x < width; x++) {
+                    buffer.put(targetRow + x * pixelStride, source[sourceRow + x]);
+                }
+            }
+        }
+    }
+
+    private static int gray(int binary) {
+        return binary ^ (binary >>> 1);
+    }
+    private static int basePhaseX(int cell) {
+        int value = cell * 0x45D9F3B + 0x27100001;
+        value ^= value >>> 16;
+        return (value >>> 30) & 3;
+    }
+    private static int basePhaseY(int cell) {
+        int value = cell * 0x119DE1F3 + 0x6A09E667;
+        value ^= value >>> 13;
+        return (value >>> 28) & 3;
+    }
+    private static int nearestPhase(double angle) {
+        if (angle < 0) angle += 2.0 * Math.PI;
+        return ((int) Math.round(angle / (Math.PI / 2.0))) & 3;
+    }
+    private static int luma(int colour) {
+        return (77 * Color.red(colour) + 150 * Color.green(colour)
+                + 29 * Color.blue(colour)) >> 8;
+    }
+    private static int clamp(int value) {
+        return value < 0 ? 0 : (value > 255 ? 255 : value);
+    }
+
+    public static final class YuvBase {
+        private final byte[] y, remainder, u, v;
+        private YuvBase(byte[] y, byte[] remainder, byte[] u, byte[] v) {
+            this.y = y;
+            this.remainder = remainder;
+            this.u = u;
+            this.v = v;
+        }
     }
 }
