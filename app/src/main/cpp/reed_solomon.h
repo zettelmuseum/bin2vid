@@ -29,7 +29,7 @@ public:
 
     static std::vector<uint8_t> encode(const std::vector<uint8_t>& data,
                                        int parity_bytes) {
-        if (parity_bytes < 1 || parity_bytes > 128 || data.size() + parity_bytes > 255)
+        if (parity_bytes < 1 || parity_bytes > 176 || data.size() + parity_bytes > 255)
             throw std::invalid_argument("invalid Reed-Solomon dimensions");
         const auto& gen = generator(parity_bytes);
         std::vector<uint8_t> work(data.size() + parity_bytes, 0);
@@ -45,7 +45,7 @@ public:
     }
 
     static void decode(std::vector<uint8_t>& received, int parity_bytes) {
-        if (parity_bytes < 1 || parity_bytes > 128 || received.size() > 255
+        if (parity_bytes < 1 || parity_bytes > 176 || received.size() > 255
                 || received.size() <= static_cast<size_t>(parity_bytes))
             throw std::invalid_argument("invalid Reed-Solomon dimensions");
         std::vector<uint8_t> syndromes(parity_bytes);
@@ -135,7 +135,7 @@ public:
             decode(received, parity_bytes);
             return;
         }
-        if (parity_bytes < 1 || parity_bytes > 128 || received.size() > 255
+        if (parity_bytes < 1 || parity_bytes > 176 || received.size() > 255
                 || received.size() <= static_cast<size_t>(parity_bytes)
                 || erasures.size() > static_cast<size_t>(parity_bytes))
             throw std::invalid_argument("invalid Reed-Solomon erasure dimensions");
@@ -278,9 +278,9 @@ private:
     }
     static const std::vector<uint8_t>& generator(int parity_bytes) {
         static const auto cache = [] {
-            std::array<std::vector<uint8_t>, 129> values{};
+            std::array<std::vector<uint8_t>, 177> values{};
             values[0] = {1};
-            for (int n = 1; n <= 128; ++n) {
+            for (int n = 1; n <= 176; ++n) {
                 const auto& prev = values[n - 1];
                 values[n].assign(n + 1, 0);
                 const uint8_t root = alpha(n - 1);

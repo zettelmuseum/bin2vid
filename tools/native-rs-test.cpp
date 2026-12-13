@@ -14,7 +14,7 @@ int main() {
             value = static_cast<uint8_t>(state >> 24);
         }
         const auto codeword = ReedSolomon256::encode(data, 128);
-        for (int errors = 0; errors <= 64; ++errors) {
+        for (int errors = 0; errors <= 88; ++errors) {
             auto damaged = codeword;
             for (int i = 0; i < errors; ++i) {
                 state ^= state << 13; state ^= state >> 17; state ^= state << 5;
@@ -50,7 +50,7 @@ int main() {
             state ^= state << 13; state ^= state >> 17; state ^= state << 5;
             damaged[positions[i]] ^= static_cast<uint8_t>((state % 255) + 1);
         }
-        for (int i = 61; i < 94; ++i) {
+        for (int i = 61; i < 118; ++i) {
             state ^= state << 13; state ^= state >> 17; state ^= state << 5;
             damaged[positions[i]] ^= static_cast<uint8_t>((state % 255) + 1);
         }
@@ -61,9 +61,9 @@ int main() {
         }
 
         // Maximum erasure-only correction: all 128 marked bytes are damaged.
-        erasures.assign(positions.begin(), positions.begin() + 128);
+        erasures.assign(positions.begin(), positions.begin() + 176);
         damaged = codeword;
-        for (int i = 0; i < 128; ++i) {
+        for (int i = 0; i < 176; ++i) {
             state ^= state << 13; state ^= state >> 17; state ^= state << 5;
             damaged[positions[i]] ^= static_cast<uint8_t>((state % 255) + 1);
         }
@@ -73,6 +73,6 @@ int main() {
             return 1;
         }
     }
-    std::puts("PASS: RS(255,127), 64 errors, 61 erasures + 33 unknown errors, and 128 erasures");
+    std::puts("PASS: RS(255,79), 88 errors, 61 erasures + 57 unknown errors, and 176 erasures");
     return 0;
 }

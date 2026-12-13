@@ -27,7 +27,7 @@ public class FramePacketCodecTest {
         FramePacketCodec.DecodedFrame decoded = FramePacketCodec.decodeFrame(symbols);
         assertEquals(0, decoded.sequence);
         assertEquals(1, decoded.totalFrames);
-        assertEquals(9, decoded.formatVersion);
+        assertEquals(10, decoded.formatVersion);
         assertEquals(FramePacketCodec.PAYLOAD_BYTES_PER_FRAME, decoded.payloadCapacity);
         assertTrue(Arrays.equals(source, decoded.payload));
     }
@@ -63,14 +63,14 @@ public class FramePacketCodecTest {
     }
 
     @Test
-    public void testReedSolomonRepairsSixtyFourDamagedBytesInEveryCodeword() throws Exception {
+    public void testReedSolomonRepairsEightyEightDamagedBytesInEveryCodeword() throws Exception {
         byte[] source = new byte[FramePacketCodec.PAYLOAD_BYTES_PER_FRAME];
         new Random(88221L).nextBytes(source);
         int[] symbols = FramePacketCodec.encodeFrame(0, 1, source.length, source.length,
                 false, crc(source), source, 0, source.length);
 
         for (int word = 0; word < FramePacketCodec.WORDS_PER_FRAME; word++) {
-            for (int error = 0; error < 64; error++) {
+            for (int error = 0; error < 88; error++) {
                 int bitIndex = error * 8;
                 int symbolIndex = bitIndex / FramePacketCodec.SYMBOL_BITS;
                 int symbolBit = FramePacketCodec.SYMBOL_BITS - 1 - bitIndex % FramePacketCodec.SYMBOL_BITS;

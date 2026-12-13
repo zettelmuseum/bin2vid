@@ -276,7 +276,7 @@ int main(int argc, char** argv) {
                 }
                 recovered.insert(recovered.end(), packet.payload.begin(), packet.payload.end());
             } catch (const std::exception& error) {
-                std::fprintf(stderr, "frame %d packet decode failed: %s; worst RS word %d has %d/255 byte errors (limit 64)\\n",
+                std::fprintf(stderr, "frame %d packet decode failed: %s; worst RS word %d has %d/255 byte errors (limit 88)\\n",
                         sequence, error.what(), worst_word, worst_byte_errors);
                 std::fprintf(stderr, "carrier bit errors by channel:");
                 for (int channel = 0; channel < kPacketBitsPerSymbol; ++channel)
