@@ -91,6 +91,21 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr, "decoded video is missing frame %d\n", sequence);
                 return 2;
             }
+            const auto bootstrap_symbols = sample_luma_blind(
+                    decoded_y.data(), kWidth, kCells);
+            try {
+                const auto bootstrap_header = decode_packet_header(bootstrap_symbols);
+                if (bootstrap_header.sequence != sequence
+                        || bootstrap_header.visual_seed != visual_seed
+                        || bootstrap_header.quote != quote) {
+                    std::fprintf(stderr, "bootstrap metadata mismatch in frame %d\\n", sequence);
+                    return 1;
+                }
+            } catch (const std::exception& error) {
+                std::fprintf(stderr, "frame %d blind bootstrap failed: %s\\n",
+                        sequence, error.what());
+                return 1;
+            }
             const auto symbols = sample_luma(decoded_y.data(), kWidth,
                     reference.data(), kWidth, kCells);
             PacketHeader expected_header;
@@ -109,8 +124,10 @@ int main(int argc, char** argv) {
             for (int word = 0; word < kPacketWordsPerFrame; ++word) {
                 int byte_errors = 0;
                 for (int n = 0; n < kPacketCodewordBytes; ++n) {
-                    const int high = kPacketDataStart + (2 * n) * kPacketWordsPerFrame + word;
-                    const int low = high + kPacketWordsPerFrame;
+                    const int high = packet_cell_position(
+                            kPacketDataStart + (2 * n) * kPacketWordsPerFrame + word);
+                    const int low = packet_cell_position(
+                            kPacketDataStart + (2 * n + 1) * kPacketWordsPerFrame + word);
                     if (symbols[high] != expected_symbols[high]
                             || symbols[low] != expected_symbols[low]) ++byte_errors;
                 }
