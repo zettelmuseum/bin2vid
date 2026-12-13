@@ -400,7 +400,7 @@ int main(int argc, char** argv) {
     }
     const size_t chroma_payload_bytes =
             static_cast<size_t>(kChromaCells) * (2 * active_carriers) * (kFrames / repeat_frames) / 8;
-    std::printf("Encoded luma/RS stream: %zu bytes; chroma stream: %zu bytes; amplitude %.1f, %d carriers/plane; combined target %.0f bytes/s\n",
+    std::printf("Encoded luma/RS stream: %zu bytes; chroma stream: %zu bytes; amplitude %.1f, %d carriers/plane, repeat %d; combined target %.0f bytes/s\n",
             source.size(), chroma_payload_bytes, chroma_amplitude, active_carriers, repeat_frames,
             source.size() * 60.0 / kFrames
                     + chroma_payload_bytes * 60.0 / kFrames);
