@@ -9,16 +9,16 @@
 #include <vector>
 
 namespace bin2vid {
-constexpr int kPacketCells = 160 * 90;
+constexpr int kPacketCells = 192 * 108;
 constexpr int kPacketHeaderBytes = 113;
 constexpr int kPacketHeaderSymbols = kPacketHeaderBytes * 2;
-constexpr int kPacketHeaderCopies = 5;
+constexpr int kPacketHeaderCopies = 9;
 constexpr int kPacketPilotCells = 64;
 constexpr int kPacketDataStart = kPacketPilotCells + kPacketHeaderSymbols * kPacketHeaderCopies;
 constexpr int kPacketDataBytesPerWord = 191;
 constexpr int kPacketParityBytes = 64;
 constexpr int kPacketCodewordBytes = 255;
-constexpr int kPacketWordsPerFrame = 25;
+constexpr int kPacketWordsPerFrame = 35;
 constexpr int kPacketCodewordSymbols = kPacketCodewordBytes * 2;
 constexpr int kPacketPayloadBytes = kPacketDataBytesPerWord * kPacketWordsPerFrame;
 constexpr int kPacketMaxQuoteBytes = 72;
@@ -62,6 +62,31 @@ inline uint32_t packet_get_u32(const uint8_t* p) {
 inline uint32_t packet_pilot_symbol(uint32_t index) {
     return ((index * 1103515245u + 12345u) >> 28) & 15u;
 }
+
+// One fixed, cross-language Fisher-Yates permutation spreads header and
+// codeword cells uniformly over the complete artwork.  The decoder can
+// rebuild it without knowing the frame sequence or visual seed.
+inline const std::array<int, kPacketCells>& packet_cell_order() {
+    static const auto order = [] {
+        std::array<int, kPacketCells> result{};
+        for (int i = 0; i < kPacketCells; ++i) result[i] = i;
+        uint32_t state = 0x7F4A7C15u;
+        for (int i = kPacketCells - 1; i > 0; --i) {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            const int j = static_cast<int>(state % static_cast<uint32_t>(i + 1));
+            std::swap(result[i], result[j]);
+        }
+        return result;
+    }();
+    return order;
+}
+inline int packet_cell_position(int logical_index) {
+    if (logical_index < 0 || logical_index >= kPacketCells)
+        throw std::out_of_range("packet logical cell index out of range");
+    return packet_cell_order()[static_cast<size_t>(logical_index)];
+}
 inline std::array<uint8_t, kPacketHeaderBytes> packet_make_header(
         const PacketHeader& m, const uint8_t* payload, size_t length) {
     if (m.sequence < 0 || m.total_frames < 1 || m.sequence >= m.total_frames
@@ -71,7 +96,7 @@ inline std::array<uint8_t, kPacketHeaderBytes> packet_make_header(
     if (m.quote.size() > kPacketMaxQuoteBytes)
         throw std::invalid_argument("quote exceeds 72 UTF-8 bytes");
     std::array<uint8_t, kPacketHeaderBytes> h{};
-    h[0]='B'; h[1]='2'; h[2]='V'; h[3]='2'; h[4]=6; h[5]=m.compressed ? 1 : 0;
+    h[0]='B'; h[1]='2'; h[2]='V'; h[3]='2'; h[4]=7; h[5]=m.compressed ? 1 : 0;
     packet_put_u32(h.data()+6, static_cast<uint32_t>(m.sequence));
     packet_put_u32(h.data()+10, static_cast<uint32_t>(m.total_frames));
     packet_put_u32(h.data()+14, static_cast<uint32_t>(m.original_length));
@@ -100,7 +125,7 @@ inline std::array<int32_t, kPacketCells> encode_packet_frame(
     for (int copy=0;copy<kPacketHeaderCopies;++copy) {
         for (int n=0;n<kPacketHeaderBytes*2;++n) {
             const int v=(n&1) ? (header[n/2]&15) : (header[n/2]>>4);
-            symbols[kPacketPilotCells+copy*kPacketHeaderSymbols+n]=v;
+            symbols[packet_cell_position(kPacketPilotCells+copy*kPacketHeaderSymbols+n)]=v;
         }
     }
     for (int word=0;word<kPacketWordsPerFrame;++word) {
@@ -111,7 +136,7 @@ inline std::array<int32_t, kPacketCells> encode_packet_frame(
         const auto code=ReedSolomon256::encode(data,kPacketParityBytes);
         for (int nibble=0;nibble<kPacketCodewordSymbols;++nibble) {
             const uint8_t b=code[nibble/2];
-            symbols[kPacketDataStart+nibble*kPacketWordsPerFrame+word]=
+            symbols[packet_cell_position(kPacketDataStart+nibble*kPacketWordsPerFrame+word)]=
                     (nibble&1) ? (b&15) : (b>>4);
         }
     }
@@ -124,13 +149,13 @@ inline PacketHeader decode_packet_header(const std::array<int32_t,kPacketCells>&
         for (int bit=0;bit<4;++bit) {
             int ones=0;
             for (int copy=0;copy<kPacketHeaderCopies;++copy)
-                ones+=(static_cast<uint32_t>(symbols[kPacketPilotCells+copy*kPacketHeaderSymbols+n])>>bit)&1u;
+                ones+=(static_cast<uint32_t>(symbols[packet_cell_position(kPacketPilotCells+copy*kPacketHeaderSymbols+n)])>>bit)&1u;
             if (ones>=kPacketHeaderCopies/2+1) nibble|=1<<bit;
         }
         if (n&1) h[n/2]|=static_cast<uint8_t>(nibble);
         else h[n/2]=static_cast<uint8_t>(nibble<<4);
     }
-    if (h[0]!='B'||h[1]!='2'||h[2]!='V'||h[3]!='2'||h[4]!=6)
+    if (h[0]!='B'||h[1]!='2'||h[2]!='V'||h[3]!='2'||h[4]!=7)
         throw std::runtime_error("unsupported packet header");
     const uint32_t stored=packet_get_u32(h.data()+30);
     if (stored!=packet_header_crc(h)) throw std::runtime_error("packet header CRC mismatch");
@@ -157,7 +182,7 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
     for (int word=0;word<kPacketWordsPerFrame;++word) {
         std::vector<uint8_t> code(kPacketCodewordBytes,0);
         for (int n=0;n<kPacketCodewordSymbols;++n) {
-            const uint8_t v=static_cast<uint8_t>(symbols[kPacketDataStart+n*kPacketWordsPerFrame+word])&15;
+            const uint8_t v=static_cast<uint8_t>(symbols[packet_cell_position(kPacketDataStart+n*kPacketWordsPerFrame+word)])&15;
             if (n&1) code[n/2]|=v; else code[n/2]=static_cast<uint8_t>(v<<4);
         }
         ReedSolomon256::decode(code,kPacketParityBytes);
