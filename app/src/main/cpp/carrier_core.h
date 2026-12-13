@@ -8,16 +8,16 @@
 namespace bin2vid {
 constexpr int kWidth = 1920;
 constexpr int kHeight = 1080;
-constexpr int kGridWidth = 160;
-constexpr int kGridHeight = 90;
-constexpr int kTile = 12;
+constexpr int kGridWidth = 192;
+constexpr int kGridHeight = 108;
+constexpr int kTile = 10;
 constexpr int kCells = kGridWidth * kGridHeight;
 constexpr float kAmplitude = 52.0f;
 
 inline const std::array<std::array<std::array<float, kTile>, kTile>, 4>& basis() {
     static const auto value = [] {
         std::array<std::array<std::array<float, kTile>, kTile>, 4> result{};
-        constexpr int carriers[4][2] = {{0, 1}, {1, 0}, {1, 1}, {0, 2}};
+        constexpr int carriers[4][2] = {{1, 1}, {1, 2}, {2, 1}, {2, 2}};
         for (int k = 0; k < 4; ++k) {
             double norm = 0.0;
             for (int y = 0; y < kTile; ++y) {
@@ -102,4 +102,61 @@ inline std::array<int32_t, kCells> sample_luma(
     }
     return decoded;
 }
+
+/*
+ * Bootstrap decoder: recover the scattered packet header before its
+ * quote/seed-specific reference image is known.  Each carrier basis has
+ * nonzero horizontal and vertical frequency, so it is orthogonal to a
+ * locally fitted affine background (constant + x slope + y slope).
+ */
+inline std::array<int32_t, kCells> sample_luma_blind(
+        const uint8_t* observed, int observed_stride, int cell_limit) {
+    std::array<int32_t, kCells> decoded{};
+    const auto& b = basis();
+    const float center = (kTile - 1) * 0.5f;
+    float sum_x2 = 0.0f, sum_y2 = 0.0f;
+    for (int i = 0; i < kTile; ++i) {
+        const float d = i - center;
+        sum_x2 += d * d * kTile;
+        sum_y2 += d * d * kTile;
+    }
+    const int limit = std::max(0, std::min(cell_limit, kCells));
+    for (int cell = 0; cell < limit; ++cell) {
+        const int ox = (cell % kGridWidth) * kTile;
+        const int oy = (cell / kGridWidth) * kTile;
+        double sum = 0.0, sum_x = 0.0, sum_y = 0.0;
+        for (int row = 0; row < kTile; ++row) {
+            const float dy = row - center;
+            const uint8_t* actual = observed + (oy + row) * observed_stride + ox;
+            for (int col = 0; col < kTile; ++col) {
+                const float dx = col - center;
+                const double value = actual[col];
+                sum += value;
+                sum_x += dx * value;
+                sum_y += dy * value;
+            }
+        }
+        const float mean = static_cast<float>(sum / (kTile * kTile));
+        const float slope_x = static_cast<float>(sum_x / sum_x2);
+        const float slope_y = static_cast<float>(sum_y / sum_y2);
+        float corr[4] = {0, 0, 0, 0};
+        for (int row = 0; row < kTile; ++row) {
+            const float dy = row - center;
+            const uint8_t* actual = observed + (oy + row) * observed_stride + ox;
+            for (int col = 0; col < kTile; ++col) {
+                const float dx = col - center;
+                const float residual = actual[col] - mean
+                        - slope_x * dx - slope_y * dy;
+                for (int k = 0; k < 4; ++k)
+                    corr[k] += residual * b[k][row][col];
+            }
+        }
+        int symbol = 0;
+        for (int k = 0; k < 4; ++k)
+            if (corr[k] > 0.0f) symbol |= 1 << k;
+        decoded[cell] = symbol;
+    }
+    return decoded;
+}
+
 } // namespace bin2vid
