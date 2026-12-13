@@ -154,7 +154,6 @@ public final class VideoPipeline {
                     "-hide_banner", "-loglevel", "error", "-nostats", "-i",
                     temporaryVideo.getAbsolutePath(),
                     "-map", "0:v:0",
-                    "-vf scale=in_range=tv:out_range=pc:out_color_matrix=bt709",
                     "-fps_mode", "passthrough",
                     "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1")) {
                 try { ffmpeg.stdin().close(); } catch (IOException ignored) { }

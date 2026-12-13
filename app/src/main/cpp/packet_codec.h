@@ -12,7 +12,7 @@
 namespace bin2vid {
 constexpr int kPacketCells = 160 * 90;
 constexpr int kPacketHeaderBytes = 113;
-constexpr int kPacketBitsPerSymbol = 11;
+constexpr int kPacketBitsPerSymbol = 6;
 constexpr int kPacketHeaderSymbols = kPacketHeaderBytes * 8;
 constexpr int kPacketHeaderCopies = 3;
 constexpr int kPacketPilotCells = 64;
@@ -20,10 +20,9 @@ constexpr int kPacketDataStart = kPacketPilotCells + kPacketHeaderSymbols * kPac
 constexpr int kPacketDataBytesPerWord = 184;
 constexpr int kPacketParityBytes = 71;
 constexpr int kPacketCodewordBytes = 255;
-constexpr int kPacketWordsPerFrame = 62;
+constexpr int kPacketWordsPerFrame = 34;
 constexpr int kPacketErasureBytesPerWord = 61;
-constexpr int kPacketCodewordSymbols =
-        (kPacketCodewordBytes * 8 + kPacketBitsPerSymbol - 1) / kPacketBitsPerSymbol;
+constexpr int kPacketCodewordSymbols = kPacketCodewordBytes * 8 / kPacketBitsPerSymbol;
 constexpr int kPacketPayloadBytes = kPacketDataBytesPerWord * kPacketWordsPerFrame;
 constexpr int kPacketMaxQuoteBytes = 72;
 static_assert(kPacketDataStart + kPacketWordsPerFrame * kPacketCodewordSymbols <= kPacketCells,
@@ -64,7 +63,7 @@ inline uint32_t packet_get_u32(const uint8_t* p) {
     return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3];
 }
 inline uint32_t packet_pilot_symbol(uint32_t index) {
-    return ((index * 1103515245u + 12345u) >> 21) & 2047u;
+    return ((index * 1103515245u + 12345u) >> 26) & 63u;
 }
 
 // One fixed, cross-language Fisher-Yates permutation spreads header and

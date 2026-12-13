@@ -43,7 +43,7 @@ public final class AndroidPipelineRoundTripTest {
         Uri videoUri = uri("video");
         Uri outputUri = uri("output");
 
-        // Exactly 60 complete v8 frames: 684,480 theoretical payload bytes in one second.
+        // Exactly 60 complete v8 frames: 375,360 theoretical payload bytes in one second.
         byte[] source = new byte[FramePacketCodec.PAYLOAD_BYTES_PER_FRAME
                 * FramePacketCodec.FRAME_RATE];
         new Random(0xB2D2026L).nextBytes(source);

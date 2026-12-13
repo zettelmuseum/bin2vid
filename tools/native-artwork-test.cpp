@@ -80,7 +80,7 @@ int main() {
             return 1;
         }
     }
-    std::printf("PASS: native artwork deterministic and unique; YUV planes and all %d eleven-bit artwork-backed carrier cells round-trip\n",
+    std::printf("PASS: native artwork deterministic and unique; YUV planes and all %d six-bit artwork-backed carrier cells round-trip\n",
             bin2vid::kCells);
     return 0;
 }

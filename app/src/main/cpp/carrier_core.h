@@ -11,21 +11,17 @@ constexpr int kHeight = 720;
 constexpr int kGridWidth = 160;
 constexpr int kGridHeight = 90;
 constexpr int kTile = 8;
-constexpr int kBitsPerCell = 11;
+constexpr int kBitsPerCell = 6;
 constexpr int kCells = kGridWidth * kGridHeight;
 constexpr float kAmplitude[kBitsPerCell] = {
-        22.0f, 22.0f, 22.0f, 22.0f, 22.0f, 22.0f,
-        22.0f, 22.0f, 22.0f, 20.0f, 20.0f
+        48.0f, 48.0f, 48.0f, 48.0f, 48.0f, 48.0f
 };
 
 inline const std::array<std::array<std::array<float, kTile>, kTile>, kBitsPerCell>& basis() {
     static const auto value = [] {
         std::array<std::array<std::array<float, kTile>, kTile>, kBitsPerCell> result{};
         constexpr int carriers[kBitsPerCell][2] = {
-                {1, 1}, {1, 2}, {1, 3},
-                {2, 1}, {2, 2}, {2, 3},
-                {3, 1}, {3, 2}, {3, 3},
-                {1, 4}, {4, 1}
+                {1, 1}, {1, 2}, {2, 1}, {2, 2}, {1, 3}, {3, 1}
         };
         for (int k = 0; k < kBitsPerCell; ++k) {
             double norm = 0.0;
