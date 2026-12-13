@@ -148,9 +148,9 @@ private:
     }
     static const std::vector<uint8_t>& generator(int parity_bytes) {
         static const auto cache = [] {
-            std::array<std::vector<uint8_t>, 49> values{};
+            std::array<std::vector<uint8_t>, 65> values{};
             values[0] = {1};
-            for (int n = 1; n <= 48; ++n) {
+            for (int n = 1; n <= 64; ++n) {
                 const auto& prev = values[n - 1];
                 values[n].assign(n + 1, 0);
                 const uint8_t root = alpha(n - 1);
