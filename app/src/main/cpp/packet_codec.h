@@ -208,14 +208,14 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
             }
         }
         bool corrected = false;
-        try {
+        if (confidence == nullptr) {
             ReedSolomon256::decode(code, kPacketParityBytes);
             corrected = true;
-        } catch (const std::exception&) {
-            // Prefer the fast conventional decoder when it is sufficient.
-            // Confidence-ranked erasures are only needed for difficult frames.
-        }
-        if (!corrected && confidence != nullptr) {
+        } else {
+            // Generalized-minimum-distance list decoding: progressively declare
+            // the least reliable bytes as erasures, decode each trial, then
+            // select the valid RS codeword with the lowest reliability-weighted
+            // distance from the received word.
             std::vector<std::pair<float, int>> quality;
             quality.reserve(kPacketCodewordBytes);
             for (int byte_index = 0; byte_index < kPacketCodewordBytes; ++byte_index) {
@@ -231,18 +231,46 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
                 }
                 quality.emplace_back(score, byte_index);
             }
-            std::partial_sort(quality.begin(),
-                    quality.begin() + kPacketErasureBytesPerWord, quality.end(),
+            std::sort(quality.begin(), quality.end(),
                     [](const auto& a, const auto& b) { return a.first < b.first; });
-            std::vector<int> erasures;
-            erasures.reserve(kPacketErasureBytesPerWord);
-            for (int i = 0; i < kPacketErasureBytesPerWord; ++i)
-                erasures.push_back(quality[i].second);
-            ReedSolomon256::decode_with_erasures(code, kPacketParityBytes, erasures);
-            corrected = true;
+            std::vector<float> byte_quality(kPacketCodewordBytes);
+            for (const auto& item : quality) byte_quality[item.second] = item.first;
+
+            const std::vector<uint8_t> received = code;
+            std::vector<uint8_t> best;
+            double best_cost = std::numeric_limits<double>::infinity();
+            for (int erasure_count = 0; erasure_count <= kPacketParityBytes;
+                    erasure_count += 8) {
+                std::vector<uint8_t> candidate = received;
+                try {
+                    if (erasure_count == 0) {
+                        ReedSolomon256::decode(candidate, kPacketParityBytes);
+                    } else {
+                        std::vector<int> erasures;
+                        erasures.reserve(erasure_count);
+                        for (int i = 0; i < erasure_count; ++i)
+                            erasures.push_back(quality[i].second);
+                        ReedSolomon256::decode_with_erasures(
+                                candidate, kPacketParityBytes, erasures);
+                    }
+                } catch (const std::exception&) {
+                    continue;
+                }
+                double cost = 0.0;
+                for (int i = 0; i < kPacketCodewordBytes; ++i) {
+                    if (candidate[i] != received[i])
+                        cost += static_cast<double>(byte_quality[i]);
+                }
+                if (cost < best_cost) {
+                    best_cost = cost;
+                    best.swap(candidate);
+                    corrected = true;
+                }
+            }
+            if (corrected) code.swap(best);
         }
         if (!corrected)
-            throw std::runtime_error("Reed-Solomon decode failed without confidence data");
+            throw std::runtime_error("Reed-Solomon GMD decode failed");
         std::copy_n(code.begin(),kPacketDataBytesPerWord,full.begin()+word*kPacketDataBytesPerWord);
     }
     result.payload.assign(full.begin(),full.begin()+result.header.payload_length);
