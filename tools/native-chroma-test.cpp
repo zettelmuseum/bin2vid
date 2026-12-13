@@ -41,10 +41,10 @@ void make_reference(std::vector<uint8_t>& y, std::vector<uint8_t>& u,
 
 int main(int argc, char** argv) {
     using namespace bin2vid;
-    if ((argc < 4 || argc > 7) || (std::strcmp(argv[1], "encode") != 0
+    if ((argc < 4 || argc > 8) || (std::strcmp(argv[1], "encode") != 0
             && std::strcmp(argv[1], "verify") != 0)) {
         std::fprintf(stderr,
-                "usage: %s encode|verify yuv420-video symbols.bin [amplitude] [carrier-set-0-or-1] [repeat-frames]\n", argv[0]);
+                "usage: %s encode|verify yuv420-video symbols.bin [amplitude] [carrier-set-0-or-1] [repeat-frames] [data-seed]\n", argv[0]);
         return 2;
     }
     const bool encode = std::strcmp(argv[1], "encode") == 0;
@@ -77,6 +77,16 @@ int main(int argc, char** argv) {
             return 2;
         }
         repeat_frames = static_cast<int>(value);
+    uint32_t data_seed = 0x91e10da5u;
+    if (argc >= 8) {
+        char* end = nullptr;
+        const unsigned long value = std::strtoul(argv[7], &end, 10);
+        if (end == argv[7] || *end != '\0' || value > 0xfffffffful) {
+            std::fprintf(stderr, "invalid data seed\\n");
+            return 2;
+        }
+        data_seed = static_cast<uint32_t>(value);
+    }
     }
     FILE* video = std::fopen(argv[2], encode ? "wb" : "rb");
     FILE* symbol_file = std::fopen(argv[3], encode ? "wb" : "rb");
@@ -89,7 +99,7 @@ int main(int argc, char** argv) {
     make_reference(base_y, base_u, base_v);
     std::vector<uint8_t> frame(kFrameSize);
     std::vector<uint8_t> symbols(kChromaCells);
-    uint32_t random_state = 0x91e10da5u;
+    uint32_t random_state = data_seed;
     uint64_t bit_errors[kChromaCarriers * 2] = {};
     uint64_t bit_total = 0;
     uint64_t symbol_errors = 0;
@@ -169,9 +179,9 @@ int main(int argc, char** argv) {
     if (encode) {
         const double chroma_samples = static_cast<double>(kFrames)
                 * 2.0 * kChromaSize;
-        std::printf("Encoded synthetic chroma channel: set=%d amplitude=%.1f repeat=%d; %d bits/cell, %d cells/frame, "
+        std::printf("Encoded synthetic chroma channel: set=%d amplitude=%.1f repeat=%d seed=%u; %d bits/cell, %d cells/frame, "
                 "%d fps; gross capacity %.0f bit/s (%.0f byte/s).\n",
-                carrier_set, amplitude, repeat_frames, kChromaCarriers * 2, kChromaCells,
+                carrier_set, amplitude, repeat_frames, data_seed, kChromaCarriers * 2, kChromaCells,
                 kFrames, static_cast<double>(kChromaCells)
                         * kChromaCarriers * 2 * kFrames,
                 static_cast<double>(kChromaCells)

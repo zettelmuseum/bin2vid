@@ -271,3 +271,19 @@ jobs:
             ffmpeg -y -v error -i /tmp/bin2vid-chroma-repeat-$REPEAT-recompressed-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt yuv420p -f rawvideo /tmp/bin2vid-chroma-repeat-$REPEAT-recompressed.yuv
             /tmp/bin2vid-native-chroma-test verify /tmp/bin2vid-chroma-repeat-$REPEAT-recompressed.yuv /tmp/bin2vid-chroma-repeat-$REPEAT-symbols.bin 34 1 "$REPEAT"
           done
+      - name: Validate temporal chroma capacity with independent payload seeds
+        run: |
+          set -eux
+          for SEED in 24301 67217 918273; do
+            for REPEAT in 2 4; do
+              /tmp/bin2vid-native-chroma-test encode /tmp/bin2vid-chroma-seed-$SEED-repeat-$REPEAT-input.yuv /tmp/bin2vid-chroma-seed-$SEED-repeat-$REPEAT-symbols.bin 34 1 "$REPEAT" "$SEED"
+              /tmp/bin2vid-native-chroma-test verify /tmp/bin2vid-chroma-seed-$SEED-repeat-$REPEAT-input.yuv /tmp/bin2vid-chroma-seed-$SEED-repeat-$REPEAT-symbols.bin 34 1 "$REPEAT" "$SEED"
+              ffmpeg -y -v error -f rawvideo -pixel_format yuv420p -video_size 1280x720 -framerate 60 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -i /tmp/bin2vid-chroma-seed-$SEED-repeat-$REPEAT-input.yuv -an -c:v libx264 -preset medium -profile:v high -level:v 3.2 -b:v 12M -minrate 12M -maxrate 12M -bufsize 24M -x264-params nal-hrd=cbr:force-cfr=1 -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-chroma-seed-$SEED-repeat-$REPEAT-12m.mp4
+              ffmpeg -y -v error -i /tmp/bin2vid-chroma-seed-$SEED-repeat-$REPEAT-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt yuv420p -f rawvideo /tmp/bin2vid-chroma-seed-$SEED-repeat-$REPEAT-decoded.yuv
+              /tmp/bin2vid-native-chroma-test verify /tmp/bin2vid-chroma-seed-$SEED-repeat-$REPEAT-decoded.yuv /tmp/bin2vid-chroma-seed-$SEED-repeat-$REPEAT-symbols.bin 34 1 "$REPEAT" "$SEED"
+              ffmpeg -y -v error -i /tmp/bin2vid-chroma-seed-$SEED-repeat-$REPEAT-12m.mp4 -map 0:v:0 -an -c:v libx264 -preset medium -profile:v high -level:v 3.2 -b:v 12M -maxrate 12M -bufsize 24M -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-chroma-seed-$SEED-repeat-$REPEAT-recompressed-12m.mp4
+              ffmpeg -y -v error -i /tmp/bin2vid-chroma-seed-$SEED-repeat-$REPEAT-recompressed-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt yuv420p -f rawvideo /tmp/bin2vid-chroma-seed-$SEED-repeat-$REPEAT-recompressed.yuv
+              /tmp/bin2vid-native-chroma-test verify /tmp/bin2vid-chroma-seed-$SEED-repeat-$REPEAT-recompressed.yuv /tmp/bin2vid-chroma-seed-$SEED-repeat-$REPEAT-symbols.bin 34 1 "$REPEAT" "$SEED"
+            done
+          done
+
