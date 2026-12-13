@@ -14,14 +14,14 @@ constexpr int kTile = 8;
 constexpr int kBitsPerCell = 6;
 constexpr int kCells = kGridWidth * kGridHeight;
 constexpr float kAmplitude[kBitsPerCell] = {
-        90.0f, 90.0f, 90.0f, 90.0f, 90.0f, 90.0f
+        75.0f, 75.0f, 75.0f, 75.0f, 75.0f, 75.0f
 };
 
 inline const std::array<std::array<std::array<float, kTile>, kTile>, kBitsPerCell>& basis() {
     static const auto value = [] {
         std::array<std::array<std::array<float, kTile>, kTile>, kBitsPerCell> result{};
         constexpr int carriers[kBitsPerCell][2] = {
-                {1, 1}, {1, 2}, {2, 1}, {2, 2}, {1, 3}, {3, 1}
+                {1, 0}, {0, 1}, {1, 1}, {2, 0}, {0, 2}, {2, 1}
         };
         for (int k = 0; k < kBitsPerCell; ++k) {
             double norm = 0.0;
