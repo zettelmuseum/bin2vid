@@ -44,7 +44,7 @@ int main(int argc, char** argv) {
     }
     const bool encode = std::strcmp(argv[1], "encode") == 0;
     uint32_t data_seed = 0x6d2b79f5u;
-    if (argc == 5) {
+    if (argc >= 5) {
         char* end = nullptr;
         const unsigned long value = std::strtoul(argv[4], &end, 10);
         if (end == argv[4] || *end != '\0' || value > 0xfffffffful) {
@@ -54,7 +54,7 @@ int main(int argc, char** argv) {
         data_seed = static_cast<uint32_t>(value);
     }
     float chroma_amplitude = kChromaAmplitude;
-    if (argc == 6) {
+    if (argc >= 6) {
         char* end = nullptr;
         chroma_amplitude = std::strtof(argv[5], &end);
         if (end == argv[5] || *end != '\0' || !std::isfinite(chroma_amplitude)
@@ -145,7 +145,7 @@ int main(int argc, char** argv) {
                     kChromaCells, nullptr, 1, active_carriers);
             const auto decoded_v = sample_chroma_plane(
                     frame.data() + y_size + chroma_size, kWidth / 2, base_v.data(),
-                    kChromaCells, nullptr, 1);
+                    kChromaCells, nullptr, 1, active_carriers);
             for (int cell = 0; cell < kChromaCells; ++cell) {
                 const uint8_t mask = static_cast<uint8_t>((1u << active_carriers) - 1u);
                 const uint8_t expected_u = chroma_symbols[cell] & mask;
@@ -379,17 +379,17 @@ int main(int argc, char** argv) {
         }
         std::printf("PASS: luma/RS binary stream: %zu bytes, %.0f bytes/s, exact\n",
                 recovered.size(), recovered.size() / seconds);
-        std::printf("PASS: chroma side stream: %zu bytes, %.0f bytes/s, %llu/%llu bits exact\n",
+        std::printf("Chroma side stream: %zu bytes, %.0f bytes/s, %llu bit errors in %llu checked bits\n",
                 chroma_payload_bytes, chroma_rate,
-                static_cast<unsigned long long>(chroma_bits_checked),
+                static_cast<unsigned long long>(chroma_bit_errors),
                 static_cast<unsigned long long>(chroma_bits_checked));
-        std::printf("PASS: combined payload: %.0f bytes/s (luma/RS + chroma), no chroma bit errors\n",
+        std::printf("Combined gross target: %.0f bytes/s (luma/RS + chroma)\n",
                 recovered.size() / seconds + chroma_rate);
         return 0;
     }
     const size_t chroma_payload_bytes =
-            static_cast<size_t>(kChromaCells) * (kFrames / 4);
-    std::printf("Encoded luma/RS stream: %zu bytes; chroma stream: %zu bytes; amplitude %.1f; combined target %.0f bytes/s\n",
+            static_cast<size_t>(kChromaCells) * (2 * active_carriers) * (kFrames / 4) / 8;
+    std::printf("Encoded luma/RS stream: %zu bytes; chroma stream: %zu bytes; amplitude %.1f, %d carriers/plane; combined target %.0f bytes/s\n",
             source.size(), chroma_payload_bytes, chroma_amplitude, active_carriers,
             source.size() * 60.0 / kFrames
                     + chroma_payload_bytes * 60.0 / kFrames);
