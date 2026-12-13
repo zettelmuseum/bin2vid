@@ -238,8 +238,7 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
             for (int bit=0; bit<8; ++bit) {
                 const int bit_index=byte*8+bit;
                 const int symbol_index=bit_index/kPacketBitsPerSymbol;
-                const int channel=kPacketBitsPerSymbol-1-
-                        bit_index%kPacketBitsPerSymbol;
+                const int channel=bit_index%kPacketBitsPerSymbol;
                 const int cell=packet_cell_position(kPacketDataStart+
                         symbol_index*kPacketWordsPerFrame+word);
                 score=std::min(score,confidence[cell*kPacketBitsPerSymbol+channel]/confidence_scale[static_cast<size_t>(channel)]);
