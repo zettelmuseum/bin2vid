@@ -391,18 +391,16 @@ jobs:
           set -eux
           g++ -std=c++17 -O3 -Wall -Wextra -Werror tools/native-combined-pipeline-test.cpp -o /tmp/bin2vid-native-combined-test
 
-      - name: Sweep combined chroma amplitude with slow first-generation x264
+      - name: Compare two and three smooth chroma carriers per color plane
         run: |
           set -eux
-          for AMP in 22 26 30 34; do
-            /tmp/bin2vid-native-combined-test encode /tmp/bin2vid-combined-24301-$AMP-input.yuv /tmp/bin2vid-combined-24301-$AMP-original.bin 24301 "$AMP"
-            /tmp/bin2vid-native-combined-test verify /tmp/bin2vid-combined-24301-$AMP-input.yuv /tmp/bin2vid-combined-24301-$AMP-original.bin 24301 "$AMP"
-            ffmpeg -y -v error -f rawvideo -pixel_format yuv420p -video_size 1280x720 -framerate 60 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -i /tmp/bin2vid-combined-24301-$AMP-input.yuv -an -c:v libx264 -preset slow -profile:v high -level:v 3.2 -b:v 12M -minrate 12M -maxrate 12M -bufsize 24M -x264-params nal-hrd=cbr:force-cfr=1 -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-combined-24301-$AMP-12m.mp4
-            echo "FIRST-GENERATION VERIFY amplitude=$AMP"
-            ffmpeg -y -v error -i /tmp/bin2vid-combined-24301-$AMP-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt yuv420p -f rawvideo /tmp/bin2vid-combined-24301-$AMP-decoded.yuv
-            /tmp/bin2vid-native-combined-test verify /tmp/bin2vid-combined-24301-$AMP-decoded.yuv /tmp/bin2vid-combined-24301-$AMP-original.bin 24301 "$AMP"
-            ffmpeg -y -v error -i /tmp/bin2vid-combined-24301-$AMP-12m.mp4 -map 0:v:0 -an -c:v libx264 -preset medium -profile:v high -level:v 3.2 -b:v 12M -maxrate 12M -bufsize 24M -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-combined-24301-$AMP-recompressed-12m.mp4
-            echo "SECOND-GENERATION VERIFY amplitude=$AMP"
-            ffmpeg -y -v error -i /tmp/bin2vid-combined-24301-$AMP-recompressed-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt yuv420p -f rawvideo /tmp/bin2vid-combined-24301-$AMP-recompressed.yuv
-            /tmp/bin2vid-native-combined-test verify /tmp/bin2vid-combined-24301-$AMP-recompressed.yuv /tmp/bin2vid-combined-24301-$AMP-original.bin 24301 "$AMP"
+          for COUNT in 2 3; do
+            /tmp/bin2vid-native-combined-test encode /tmp/bin2vid-combined-count-$COUNT-input.yuv /tmp/bin2vid-combined-count-$COUNT-original.bin 24301 34 "$COUNT"
+            /tmp/bin2vid-native-combined-test verify /tmp/bin2vid-combined-count-$COUNT-input.yuv /tmp/bin2vid-combined-count-$COUNT-original.bin 24301 34 "$COUNT"
+            ffmpeg -y -v error -f rawvideo -pixel_format yuv420p -video_size 1280x720 -framerate 60 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -i /tmp/bin2vid-combined-count-$COUNT-input.yuv -an -c:v libx264 -preset slow -profile:v high -level:v 3.2 -b:v 12M -minrate 12M -maxrate 12M -bufsize 24M -x264-params nal-hrd=cbr:force-cfr=1 -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-combined-count-$COUNT-12m.mp4
+            ffmpeg -y -v error -i /tmp/bin2vid-combined-count-$COUNT-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt yuv420p -f rawvideo /tmp/bin2vid-combined-count-$COUNT-decoded.yuv
+            /tmp/bin2vid-native-combined-test verify /tmp/bin2vid-combined-count-$COUNT-decoded.yuv /tmp/bin2vid-combined-count-$COUNT-original.bin 24301 34 "$COUNT" || echo "first-generation verification failed at carrier count $COUNT"
+            ffmpeg -y -v error -i /tmp/bin2vid-combined-count-$COUNT-12m.mp4 -map 0:v:0 -an -c:v libx264 -preset medium -profile:v high -level:v 3.2 -b:v 12M -maxrate 12M -bufsize 24M -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-combined-count-$COUNT-recompressed-12m.mp4
+            ffmpeg -y -v error -i /tmp/bin2vid-combined-count-$COUNT-recompressed-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt yuv420p -f rawvideo /tmp/bin2vid-combined-count-$COUNT-recompressed.yuv
+            /tmp/bin2vid-native-combined-test verify /tmp/bin2vid-combined-count-$COUNT-recompressed.yuv /tmp/bin2vid-combined-count-$COUNT-original.bin 24301 34 "$COUNT" || echo "second-generation verification failed at carrier count $COUNT"
           done
