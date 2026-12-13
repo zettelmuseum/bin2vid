@@ -209,6 +209,26 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
         }
     }
 
+    std::array<float,kPacketBitsPerSymbol> confidence_scale{};
+    if (confidence!=nullptr) {
+        for (int channel=0; channel<kPacketBitsPerSymbol; ++channel) {
+            std::vector<float> values;
+            values.reserve(static_cast<size_t>(kPacketWordsPerFrame)*
+                    kPacketCodewordSymbols);
+            for (int word=0; word<kPacketWordsPerFrame; ++word) {
+                for (int symbol=0; symbol<kPacketCodewordSymbols; ++symbol) {
+                    const int cell=packet_cell_position(kPacketDataStart+
+                            symbol*kPacketWordsPerFrame+word);
+                    values.push_back(confidence[cell*kPacketBitsPerSymbol+channel]);
+                }
+            }
+            auto middle=values.begin()+values.size()/2;
+            std::nth_element(values.begin(),middle,values.end());
+            confidence_scale[static_cast<size_t>(channel)]=
+                    std::max(*middle,1.0e-6f);
+        }
+    }
+
     auto decode_gmd_word = [&](int word) {
         const auto& received=received_words[static_cast<size_t>(word)];
         std::vector<std::pair<float,int>> quality;
@@ -222,7 +242,7 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
                         bit_index/kPacketCodewordSymbols;
                 const int cell=packet_cell_position(kPacketDataStart+
                         symbol_index*kPacketWordsPerFrame+word);
-                score=std::min(score,confidence[cell*kPacketBitsPerSymbol+channel]);
+                score=std::min(score,confidence[cell*kPacketBitsPerSymbol+channel]/confidence_scale[static_cast<size_t>(channel)]);
             }
             quality.emplace_back(score,byte);
         }
