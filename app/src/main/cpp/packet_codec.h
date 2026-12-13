@@ -124,7 +124,7 @@ inline std::array<int32_t, kPacketCells> encode_packet_frame(
         symbols[i]=static_cast<int32_t>(packet_pilot_symbol(
                 static_cast<uint32_t>(i) + static_cast<uint32_t>(metadata.sequence)*17u));
     for (int copy=0;copy<kPacketHeaderCopies;++copy) {
-        for (int n=0;n<kPacketHeaderBytes*2;++n) {
+        for (int n=0;n<kPacketHeaderSymbols;++n) {
             int value = 0;
             for (int bit = 0; bit < kPacketBitsPerSymbol; ++bit) {
                 const int bit_index = n * kPacketBitsPerSymbol + bit;
