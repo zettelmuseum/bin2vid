@@ -241,6 +241,48 @@ Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSample(
 
 
 extern "C" JNIEXPORT jintArray JNICALL
+Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSampleBootstrap(
+        JNIEnv* env, jclass, jobject bitmap) {
+    if (bitmap == nullptr) {
+        throw_io(env, "Kein Bild für den Bootstrap-Decoder.");
+        return nullptr;
+    }
+    AndroidBitmapInfo info{};
+    if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS
+            || info.width != kWidth || info.height != kHeight
+            || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888
+            || info.stride < static_cast<uint32_t>(kWidth * 4)) {
+        throw_io(env, "Das Bootstrap-Bild muss 1920x1080 ARGB_8888 sein.");
+        return nullptr;
+    }
+    void* pixels = nullptr;
+    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS
+            || pixels == nullptr) {
+        throw_io(env, "Das Bootstrap-Bild konnte nicht geöffnet werden.");
+        return nullptr;
+    }
+    auto* observed = static_cast<const uint8_t*>(pixels);
+    std::vector<uint8_t> luma(static_cast<size_t>(kWidth) * kHeight);
+    for (int row = 0; row < kHeight; ++row) {
+        const uint8_t* src = observed + row * info.stride;
+        for (int col = 0; col < kWidth; ++col) {
+            uint32_t actual;
+            std::memcpy(&actual, src + col * 4, sizeof(actual));
+            luma[row * kWidth + col] = static_cast<uint8_t>(
+                    (77 * (actual & 255) + 150 * ((actual >> 8) & 255)
+                    + 29 * ((actual >> 16) & 255)) >> 8);
+        }
+    }
+    const auto decoded = bin2vid::sample_luma_blind(luma.data(), kWidth, kCells);
+    AndroidBitmap_unlockPixels(env, bitmap);
+    jintArray result = env->NewIntArray(kCells);
+    if (result == nullptr) return nullptr;
+    env->SetIntArrayRegion(result, 0, kCells,
+            reinterpret_cast<const jint*>(decoded.data()));
+    return result;
+}
+
+extern "C" JNIEXPORT jintArray JNICALL
 Java_de_zettelmuseum_bin2vid_NativeFramePacketCodec_nativeEncodeFrame(
         JNIEnv* env, jclass, jint sequence, jint total_frames,
         jint original_length, jint packed_length, jboolean compressed,
