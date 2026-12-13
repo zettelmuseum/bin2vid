@@ -20,25 +20,37 @@ constexpr float kAmplitude[kBitsPerCell] = {
 inline const std::array<std::array<std::array<float, kTile>, kTile>, kBitsPerCell>& basis() {
     static const auto value = [] {
         std::array<std::array<std::array<float, kTile>, kTile>, kBitsPerCell> result{};
+        // Sequency-ordered 8x8 Walsh-Hadamard carriers.  Every pattern is
+        // exactly +/-1/8, has zero mean on both axes, and is orthogonal to
+        // local DC and linear gradients.  Unlike the cosine basis, six
+        // simultaneous carriers have a strict peak bound of 6/8 of the
+        // per-carrier amplitude, preventing pixel clipping in our deliberately
+        // headroom-limited synthetic artwork.
         constexpr int carriers[kBitsPerCell][2] = {
                 {1, 1}, {1, 2}, {2, 1}, {2, 2}, {1, 3}, {3, 1}
         };
+        auto reverse3 = [](int value) {
+            return ((value & 1) << 2) | (value & 2) | ((value & 4) >> 2);
+        };
+        auto natural_row = [&](int sequency) {
+            const int gray = sequency ^ (sequency >> 1);
+            return reverse3(gray);
+        };
+        auto hadamard = [](int row, int position) {
+            unsigned value = static_cast<unsigned>(row & position);
+            value ^= value >> 2;
+            value ^= value >> 1;
+            return (value & 1u) ? -1.0f : 1.0f;
+        };
         for (int k = 0; k < kBitsPerCell; ++k) {
-            double norm = 0.0;
+            const int row_x = natural_row(carriers[k][0]);
+            const int row_y = natural_row(carriers[k][1]);
             for (int y = 0; y < kTile; ++y) {
                 for (int x = 0; x < kTile; ++x) {
-                    const double v = std::cos(3.14159265358979323846
-                            * (x + 0.5) * carriers[k][0] / kTile)
-                            * std::cos(3.14159265358979323846
-                            * (y + 0.5) * carriers[k][1] / kTile);
-                    result[k][y][x] = static_cast<float>(v);
-                    norm += v * v;
+                    result[k][y][x] = hadamard(row_x, x)
+                            * hadamard(row_y, y) / 8.0f;
                 }
             }
-            const float scale = static_cast<float>(1.0 / std::sqrt(norm));
-            for (int y = 0; y < kTile; ++y)
-                for (int x = 0; x < kTile; ++x)
-                    result[k][y][x] *= scale;
         }
         return result;
     }();
