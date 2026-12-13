@@ -53,6 +53,7 @@ int main(int argc, char** argv) {
     std::vector<uint8_t> frame(encode ? y_size + 2 * chroma_size : y_size);
     uint32_t state = 0x6d2b79f5u;
     int errors = 0;
+    long long channel_errors[kBitsPerCell] = {};
     for (int f = 0; f < kFrames; ++f) {
         std::array<int32_t, kCells> symbols{};
         if (encode) {
@@ -76,16 +77,25 @@ int main(int argc, char** argv) {
             }
             const auto decoded = sample_luma(frame.data(), kWidth,
                     reference.data(), kWidth, kCells);
-            for (int i = 0; i < kCells; ++i)
-                if (decoded[i] != symbols[i]) ++errors;
+            for (int i = 0; i < kCells; ++i) {
+                const uint32_t difference = static_cast<uint32_t>(decoded[i] ^ symbols[i]);
+                if (difference != 0) ++errors;
+                for (int channel = 0; channel < kBitsPerCell; ++channel) {
+                    if ((difference >> channel) & 1u) ++channel_errors[channel];
+                }
+            }
         }
     }
     std::fclose(raw);
     std::fclose(symbol_file);
     if (!encode) {
         const long long total = static_cast<long long>(kFrames) * kCells;
-        std::printf("Native direct-720p H.264 carrier errors: %d / %lld symbols (%.3f%%)\n",
+        std::printf("Native direct-720p H.264 carrier errors: %d / %lld cells (%.3f%%)\n",
                 errors, total, 100.0 * errors / total);
+        std::printf("Per-channel bit errors:");
+        for (int channel = 0; channel < kBitsPerCell; ++channel)
+            std::printf(" %lld", channel_errors[channel]);
+        std::printf("\n");
         // This is a raw-symbol diagnostic, not the packet acceptance test.
         // Individual symbol errors are expected to be repaired by the RS layer;
         // the end-to-end packet roundtrip below is the authoritative gate.

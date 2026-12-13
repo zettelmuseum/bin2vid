@@ -18,7 +18,7 @@ void make_reference(std::vector<uint8_t>& reference,
                     const std::vector<uint32_t>& artwork) {
     for (size_t i = 0; i < artwork.size(); ++i) {
         const uint32_t pixel = artwork[i];
-        reference[i] = artwork_gray709(
+        reference[i] = bin2vid::artwork_gray709(
                 static_cast<int>((pixel >> 16) & 255),
                 static_cast<int>((pixel >> 8) & 255),
                 static_cast<int>(pixel & 255));
