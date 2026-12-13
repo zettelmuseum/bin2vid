@@ -13,7 +13,7 @@
 #include <vector>
 
 namespace {
-constexpr int kFrames = 60;
+constexpr int kFrames = 64;
 uint32_t next_random(uint32_t& s) {
     s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s;
 }
@@ -37,7 +37,7 @@ bool read_all(FILE* f, void* data, size_t size) {
 
 int main(int argc, char** argv) {
     using namespace bin2vid;
-    if ((argc < 4 || argc > 7) || (std::strcmp(argv[1], "encode") != 0
+    if ((argc < 4 || argc > 8) || (std::strcmp(argv[1], "encode") != 0
             && std::strcmp(argv[1], "verify") != 0)) {
         std::fprintf(stderr, "usage: %s encode|verify raw-video original-binary [seed] [chroma-amplitude] [carriers-per-plane]\n", argv[0]);
         return 2;
@@ -64,7 +64,7 @@ int main(int argc, char** argv) {
         }
     }
     int active_carriers = kChromaCarriers;
-    if (argc == 7) {
+    if (argc >= 7) {
         char* end = nullptr;
         const long value = std::strtol(argv[6], &end, 10);
         if (end == argv[6] || *end != '\0' || value < 0 || value > kChromaCarriers) {
@@ -72,6 +72,17 @@ int main(int argc, char** argv) {
             return 2;
         }
         active_carriers = static_cast<int>(value);
+    }
+    int repeat_frames = 4;
+    if (argc >= 8) {
+        char* end = nullptr;
+        const long value = std::strtol(argv[7], &end, 10);
+        if (end == argv[7] || *end != '\0' || value < 1 || value > 16
+                || (kFrames % value) != 0) {
+            std::fprintf(stderr, "repeat frames must divide 64 and be between 1 and 16\n");
+            return 2;
+        }
+        repeat_frames = static_cast<int>(value);
     }
     FILE* raw = std::fopen(argv[2], encode ? "wb" : "rb");
     FILE* binary = std::fopen(argv[3], encode ? "wb" : "rb");
@@ -109,7 +120,7 @@ int main(int argc, char** argv) {
     std::vector<uint8_t> recovered;
     recovered.reserve(source.size());
     for (int sequence = 0; sequence < kFrames; ++sequence) {
-        if (sequence % 4 == 0) {
+        if (sequence % repeat_frames == 0) {
             for (auto& symbol : chroma_symbols)
                 symbol = static_cast<uint8_t>(next_random(chroma_state) >> 24);
         }
@@ -367,7 +378,7 @@ int main(int argc, char** argv) {
         }
         const double seconds = static_cast<double>(kFrames) / 60.0;
         const size_t chroma_payload_bytes =
-                static_cast<size_t>(kChromaCells) * (2 * active_carriers) * (kFrames / 4) / 8;
+                static_cast<size_t>(kChromaCells) * (2 * active_carriers) * (kFrames / repeat_frames) / 8;
         const double chroma_rate = chroma_payload_bytes / seconds;
         if (chroma_bit_errors != 0) {
             std::fprintf(stderr, "DIAGNOSTIC: chroma side channel has %llu errors in %llu checked bits (%.4f%%)\n",
@@ -390,7 +401,7 @@ int main(int argc, char** argv) {
     const size_t chroma_payload_bytes =
             static_cast<size_t>(kChromaCells) * (2 * active_carriers) * (kFrames / 4) / 8;
     std::printf("Encoded luma/RS stream: %zu bytes; chroma stream: %zu bytes; amplitude %.1f, %d carriers/plane; combined target %.0f bytes/s\n",
-            source.size(), chroma_payload_bytes, chroma_amplitude, active_carriers,
+            source.size(), chroma_payload_bytes, chroma_amplitude, active_carriers, repeat_frames,
             source.size() * 60.0 / kFrames
                     + chroma_payload_bytes * 60.0 / kFrames);
     return 0;
