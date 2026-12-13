@@ -140,7 +140,7 @@ inline std::array<int32_t, kCells> sample_luma_blind(
         const float mean = static_cast<float>(sum / (kTile * kTile));
         const float slope_x = static_cast<float>(sum_x / sum_x2);
         const float slope_y = static_cast<float>(sum_y / sum_y2);
-        float corr[4] = {0, 0, 0, 0};
+        float corr[kBitsPerCell] = {};
         for (int row = 0; row < kTile; ++row) {
             const float dy = row - center;
             const uint8_t* actual = observed + (oy + row) * observed_stride + ox;
