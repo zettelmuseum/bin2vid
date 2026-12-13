@@ -25,12 +25,13 @@ int main() {
         for(int e=0;e<32;++e) {
             const int byte_index=(e*13+word*7)%kPacketCodewordBytes;
             const int hi=byte_index*2, lo=hi+1;
-            symbols[kPacketDataStart+hi*kPacketWordsPerFrame+word]^=1;
-            symbols[kPacketDataStart+lo*kPacketWordsPerFrame+word]^=2;
+            symbols[packet_cell_position(kPacketDataStart+hi*kPacketWordsPerFrame+word)]^=1;
+            symbols[packet_cell_position(kPacketDataStart+lo*kPacketWordsPerFrame+word)]^=2;
         }
     }
-    for(int n=0;n<kPacketHeaderSymbols;++n)
-        symbols[kPacketPilotCells+n]^=15;
+    for(int copy=0;copy<4;++copy)
+        for(int n=0;n<kPacketHeaderSymbols;++n)
+            symbols[packet_cell_position(kPacketPilotCells+copy*kPacketHeaderSymbols+n)]^=15;
     decoded=decode_packet_frame(symbols);
     if(decoded.payload!=source) {
         std::fputs("FAIL: native RS-corrected packet roundtrip\n",stderr); return 1;
