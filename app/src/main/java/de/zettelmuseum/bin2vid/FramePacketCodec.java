@@ -10,7 +10,7 @@ public final class FramePacketCodec {
     public static final int GRID_HEIGHT = 90;
     public static final int CELL_COUNT = GRID_WIDTH * GRID_HEIGHT;
     public static final int HEADER_BYTES = 113;
-    public static final int SYMBOL_BITS = 6;
+    public static final int SYMBOL_BITS = 11;
     public static final int HEADER_SYMBOLS = HEADER_BYTES * 8;
     public static final int HEADER_REPETITIONS = 3;
     public static final int PILOT_CELLS = 64;
@@ -19,14 +19,14 @@ public final class FramePacketCodec {
     public static final int DATA_BYTES_PER_WORD = 184;
     public static final int PARITY_BYTES = 71;
     public static final int CODEWORD_BYTES = DATA_BYTES_PER_WORD + PARITY_BYTES;
-    public static final int WORDS_PER_FRAME = 34;
-    public static final int CODEWORD_SYMBOLS = CODEWORD_BYTES * 8 / SYMBOL_BITS;
+    public static final int WORDS_PER_FRAME = 62;
+    public static final int CODEWORD_SYMBOLS = (CODEWORD_BYTES * 8 + SYMBOL_BITS - 1) / SYMBOL_BITS;
     public static final int PAYLOAD_BYTES_PER_FRAME = DATA_BYTES_PER_WORD * WORDS_PER_FRAME;
     public static final int UNIQUE_FRAME_COPIES = 1;
-    public static final int VIDEO_WIDTH = 1920;
-    public static final int VIDEO_HEIGHT = 1080;
-    public static final int FRAME_RATE = 24;
-    public static final int TILE_SIZE = 12;
+    public static final int VIDEO_WIDTH = 1280;
+    public static final int VIDEO_HEIGHT = 720;
+    public static final int FRAME_RATE = 60;
+    public static final int TILE_SIZE = 8;
     public static final int GRID_TOP = 0;
     public static final int MAX_QUOTE_BYTES = 72;
     public static final int BOOTSTRAP_CELLS = CELL_COUNT;
@@ -115,7 +115,7 @@ public final class FramePacketCodec {
             throw new IllegalArgumentException("Wrong frame symbol count");
         }
         byte[] current = decodeHeaderBytes(symbols, HEADER_BYTES);
-        if ((current[4] & 0xFF) == 7 && getInt(current, 30) == headerCrc(current)) {
+        if ((current[4] & 0xFF) == 8 && getInt(current, 30) == headerCrc(current)) {
             return parseHeader(current);
         }
         throw new IllegalArgumentException("Frame header checksum failed");
@@ -167,12 +167,16 @@ public final class FramePacketCodec {
         }
         return new DecodedHeader(sequence, totalFrames, originalLength, packedLength,
                 (flags & 1) != 0, fileCrc, chunkCrc, payloadLength, payloadCapacity,
-                7, visualSeed, quote, DATA_START, WORDS_PER_FRAME);
+                8, visualSeed, quote, DATA_START, WORDS_PER_FRAME);
     }
 
     public static DecodedFrame decodeFrame(int[] symbols) {
+        return decodeFrame(symbols, null);
+    }
+
+    public static DecodedFrame decodeFrame(int[] symbols, float[] confidence) {
         DecodedHeader header = decodeHeader(symbols);
-        byte[] payload = NativeFramePacketCodec.decodePayload(symbols);
+        byte[] payload = NativeFramePacketCodec.decodePayload(symbols, confidence);
         return new DecodedFrame(header, payload);
     }
 
@@ -194,7 +198,7 @@ public final class FramePacketCodec {
 
     public static int pilotSymbol(int index) {
         int value = index * 1103515245 + 12345;
-        return (value >>> 26) & 0x3F;
+        return (value >>> 21) & 0x7FF;
     }
 
     private static int headerCrc(byte[] header) {

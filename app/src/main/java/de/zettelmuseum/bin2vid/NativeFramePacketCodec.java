@@ -18,8 +18,8 @@ final class NativeFramePacketCodec {
                 visualSeed, quoteUtf8);
     }
 
-    static byte[] decodePayload(int[] symbols) {
-        return nativeDecodePayload(symbols);
+    static byte[] decodePayload(int[] symbols, float[] confidence) {
+        return nativeDecodePayload(symbols, confidence);
     }
 
     private static native int[] nativeEncodeFrame(
@@ -27,5 +27,5 @@ final class NativeFramePacketCodec {
             boolean compressed, int fileCrc, byte[] packed,
             int payloadOffset, int payloadLength, int visualSeed, byte[] quoteUtf8);
 
-    private static native byte[] nativeDecodePayload(int[] symbols);
+    private static native byte[] nativeDecodePayload(int[] symbols, float[] confidence);
 }

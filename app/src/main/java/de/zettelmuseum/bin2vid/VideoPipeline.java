@@ -23,7 +23,7 @@ public final class VideoPipeline {
         void onProgress(int percent, String message);
     }
 
-    private static final int BIT_RATE = 16_000_000;
+    private static final int BIT_RATE = 12_000_000;
     private static final int MAX_INPUT_BYTES = 64 * 1024 * 1024;
     private static final int MAX_PACKED_BYTES = MAX_INPUT_BYTES + 1024 * 1024;
 
@@ -68,13 +68,21 @@ public final class VideoPipeline {
                 "-f", "rawvideo", "-pixel_format", "yuv420p",
                 "-video_size", FramePacketCodec.VIDEO_WIDTH + "x" + FramePacketCodec.VIDEO_HEIGHT,
                 "-framerate", String.valueOf(FramePacketCodec.FRAME_RATE),
+                "-color_range", "tv", "-colorspace", "bt709",
+                "-color_primaries", "bt709", "-color_trc", "bt709",
                 "-i", "pipe:0",
-                "-an", "-c:v", "libx264", "-preset", "ultrafast",
-                "-b:v", String.valueOf(BIT_RATE), "-maxrate", String.valueOf(BIT_RATE),
-                "-bufsize", String.valueOf(BIT_RATE * 2),
+                "-map", "0:v:0", "-an", "-c:v", "libx264",
+                "-preset", "medium", "-profile:v", "high", "-level:v", "3.2",
+                "-b:v", String.valueOf(BIT_RATE), "-minrate", String.valueOf(BIT_RATE),
+                "-maxrate", String.valueOf(BIT_RATE), "-bufsize", String.valueOf(BIT_RATE * 2),
+                "-x264-params", "nal-hrd=cbr:force-cfr=1",
+                "-r", String.valueOf(FramePacketCodec.FRAME_RATE), "-fps_mode", "cfr",
                 "-g", String.valueOf(FramePacketCodec.FRAME_RATE * 2),
-                "-keyint_min", String.valueOf(FramePacketCodec.FRAME_RATE),
+                "-keyint_min", String.valueOf(FramePacketCodec.FRAME_RATE * 2),
                 "-sc_threshold", "0", "-threads", "4",
+                "-field_order", "progressive",
+                "-color_range", "tv", "-colorspace", "bt709",
+                "-color_primaries", "bt709", "-color_trc", "bt709",
                 "-pix_fmt", "yuv420p", "-movflags", "+faststart",
                 temporaryMp4.getAbsolutePath())) {
             try (OutputStream raw = ffmpeg.stdin()) {
@@ -138,14 +146,15 @@ public final class VideoPipeline {
             final int frameSize = FramePacketCodec.VIDEO_WIDTH
                     * FramePacketCodec.VIDEO_HEIGHT;
             byte[] grayFrame = new byte[frameSize];
+            float[] confidence = new float[
+                    FramePacketCodec.CELL_COUNT * FramePacketCodec.SYMBOL_BITS];
             int decodedFrames = 0;
             try (FfmpegRunner.Session ffmpeg = FfmpegRunner.startStreaming(
                     context, context.getCacheDir(),
                     "-hide_banner", "-loglevel", "error", "-nostats", "-i",
                     temporaryVideo.getAbsolutePath(),
                     "-map", "0:v:0",
-                    "-vf", "scale=" + FramePacketCodec.VIDEO_WIDTH + ":"
-                            + FramePacketCodec.VIDEO_HEIGHT + ":flags=lanczos",
+                    "-fps_mode", "passthrough",
                     "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1")) {
                 try { ffmpeg.stdin().close(); } catch (IOException ignored) { }
                 InputStream frames = ffmpeg.stdout();
@@ -156,9 +165,9 @@ public final class VideoPipeline {
                         FramePacketCodec.DecodedHeader header =
                                 FramePacketCodec.decodeHeader(bootstrap);
                         int[] symbols = ArtFrameCodec.sampleGray(
-                                grayFrame, header.quote, header.visualSeed);
+                                grayFrame, header.quote, header.visualSeed, confidence);
                         FramePacketCodec.DecodedFrame frame =
-                                FramePacketCodec.decodeFrame(symbols);
+                                FramePacketCodec.decodeFrame(symbols, confidence);
                         if (store == null) {
                             store = new RandomAccessStore(context, frame);
                         } else {

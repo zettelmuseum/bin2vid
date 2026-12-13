@@ -10,7 +10,8 @@ final class NativeFrameReader {
 
     private NativeFrameReader() { }
 
-    static int[] sampleGray(byte[] gray, int[] reference, int cellLimit) {
+    static int[] sampleGray(byte[] gray, int[] reference, int cellLimit,
+                            float[] confidence) {
         if (gray == null || gray.length != FramePacketCodec.VIDEO_WIDTH
                 * FramePacketCodec.VIDEO_HEIGHT) {
             throw new IllegalArgumentException("Wrong grayscale frame size");
@@ -19,11 +20,15 @@ final class NativeFrameReader {
                 * FramePacketCodec.VIDEO_HEIGHT) {
             throw new IllegalArgumentException("Wrong reference pixel count");
         }
-        return nativeSampleGray(gray, reference, cellLimit);
+        if (confidence == null || confidence.length
+                != FramePacketCodec.CELL_COUNT * FramePacketCodec.SYMBOL_BITS) {
+            throw new IllegalArgumentException("Wrong carrier-confidence array size");
+        }
+        return nativeSampleGray(gray, reference, cellLimit, confidence);
     }
 
     private static native int[] nativeSampleGray(byte[] gray, int[] reference,
-                                                  int cellLimit);
+                                                  int cellLimit, float[] confidence);
 
     static int[] sampleBootstrapGray(byte[] gray) {
         if (gray == null || gray.length != FramePacketCodec.VIDEO_WIDTH

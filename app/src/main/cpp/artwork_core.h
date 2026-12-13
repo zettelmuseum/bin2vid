@@ -15,8 +15,19 @@
 
 namespace bin2vid {
 
-constexpr int kArtWidth = 1920;
-constexpr int kArtHeight = 1080;
+constexpr int kArtWidth = 1280;
+constexpr int kArtHeight = 720;
+
+inline int artwork_y709_limited(int red, int green, int blue) {
+    const int value = 47 * red + 157 * green + 16 * blue + 128;
+    return std::max(16, std::min(235, (value >> 8) + 16));
+}
+
+inline uint8_t artwork_gray709(int red, int green, int blue) {
+    const int limited = artwork_y709_limited(red, green, blue);
+    return static_cast<uint8_t>(std::max(0, std::min(255,
+            ((limited - 16) * 255 + 109) / 219)));
+}
 
 inline uint32_t art_rgba(int r, int g, int b, int a = 255) {
     return (static_cast<uint32_t>(a) << 24)
@@ -128,10 +139,10 @@ inline void art_draw_text(std::vector<uint32_t>& pixels, const std::string& quot
                           const stbtt_fontinfo& font, uint32_t seed) {
     const auto cps = art_utf8(quote);
     if (cps.empty()) return;
-    float pixel_height = cps.size() > 58 ? 82.0f : cps.size() > 42 ? 96.0f : 112.0f;
+    float pixel_height = cps.size() > 58 ? 55.0f : cps.size() > 42 ? 64.0f : 75.0f;
     std::vector<std::vector<uint32_t>> lines;
     float scale = stbtt_ScaleForPixelHeight(&font, pixel_height);
-    const float max_width = static_cast<float>(kArtWidth - 240);
+    const float max_width = static_cast<float>(kArtWidth - 160);
     auto wrap = [&](float sc) {
         std::vector<std::vector<uint32_t>> result(1);
         for (uint32_t cp : cps) {
@@ -161,8 +172,8 @@ inline void art_draw_text(std::vector<uint32_t>& pixels, const std::string& quot
         float widest = 0;
         for (const auto& line : lines)
             widest = std::max(widest, art_text_width(line, font, scale));
-        if ((lines.size() <= 4 && widest <= max_width) || pixel_height <= 42.0f) break;
-        pixel_height -= 2.0f;
+        if ((lines.size() <= 4 && widest <= max_width) || pixel_height <= 28.0f) break;
+        pixel_height -= 1.5f;
         scale = stbtt_ScaleForPixelHeight(&font, pixel_height);
     }
     int ascent = 0, descent = 0, line_gap = 0;
@@ -190,8 +201,8 @@ inline void art_draw_text(std::vector<uint32_t>& pixels, const std::string& quot
                 if (previous) pen += scale * stbtt_GetGlyphKernAdvance(&font, previous, glyph);
                 const int x = static_cast<int>(std::lround(pen));
                 if (pass == 0) {
-                    for (int oy = -2; oy <= 3; oy += 2)
-                        for (int ox = -2; ox <= 2; ox += 2)
+                    for (int oy = -1; oy <= 1; ++oy)
+                        for (int ox = -1; ox <= 1; ++ox)
                             art_blit_glyph(pixels, x + ox, baseline + oy, cp, font,
                                     scale, 8, 12, 19, 210);
                 } else {
@@ -215,7 +226,7 @@ inline std::vector<uint32_t> render_artwork(const std::string& quote,
     }};
     for (int y = 0; y < kArtHeight; ++y) {
         for (int x = 0; x < kArtWidth; ++x) {
-            const float t = std::min(0.99999f, (x + y) / 3000.0f) * 4.0f;
+            const float t = std::min(0.99999f, (x + y) / 2000.0f) * 4.0f;
             const int index = static_cast<int>(t);
             const float f = t - index;
             const auto& a = stops[static_cast<size_t>(index)];
@@ -246,13 +257,13 @@ inline std::vector<uint32_t> render_artwork(const std::string& quote,
     const int composition = static_cast<int>(seed % 5u);
     for (int shape = 0; shape < 24; ++shape) {
         const int cx = static_cast<int>(art_random(rng) % kArtWidth);
-        const int cy = 112 + static_cast<int>(art_random(rng) % 850);
-        const int radius = 35 + static_cast<int>(art_random(rng) % 260);
+        const int cy = 74 + static_cast<int>(art_random(rng) % 566);
+        const int radius = 23 + static_cast<int>(art_random(rng) % 174);
         const int cr = 110 + static_cast<int>(art_random(rng) % 100);
         const int cg = 115 + static_cast<int>(art_random(rng) % 100);
         const int cb = 125 + static_cast<int>(art_random(rng) % 100);
         const int alpha = 18 + static_cast<int>(art_random(rng) % 25);
-        const int y0 = std::max(112, cy - radius), y1 = std::min(kArtHeight, cy + radius);
+        const int y0 = std::max(74, cy - radius), y1 = std::min(kArtHeight, cy + radius);
         const int x0 = std::max(0, cx - radius), x1 = std::min(kArtWidth, cx + radius);
         for (int y = y0; y < y1; ++y) {
             for (int x = x0; x < x1; ++x) {
@@ -272,14 +283,14 @@ inline std::vector<uint32_t> render_artwork(const std::string& quote,
     stbtt_fontinfo font{};
     if (art_load_font(font_path, font_bytes, font)) art_draw_text(pixels, quote, font, seed);
 
-    // Keep headroom for all four carrier basis functions, including bright quote glyphs.
+    // Keep headroom for all eleven carrier basis functions, including bright quote glyphs.
     // The carrier writer adds a signed per-pixel luma delta; unclamped highlights/shadows
     // would clip and become undecodable after video encoding.
     for (uint32_t& pixel : pixels) {
         int red = static_cast<int>((pixel >> 16) & 255);
         int green = static_cast<int>((pixel >> 8) & 255);
         int blue = static_cast<int>(pixel & 255);
-        const int luma = (77 * red + 150 * green + 29 * blue) >> 8;
+        const int luma = artwork_gray709(red, green, blue);
         const int target = std::max(67, std::min(188, luma));
         if (target != luma) {
             const int delta = target - luma;
@@ -307,7 +318,7 @@ inline void artwork_to_yuv(const std::vector<uint32_t>& pixels,
     for (size_t i = 0; i < count; ++i) {
         const uint32_t p = pixels[i];
         const int r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
-        const int n = 66 * r + 129 * g + 25 * b + 128;
+        const int n = 47 * r + 157 * g + 16 * b + 128;
         y_plane[i] = static_cast<uint8_t>(std::max(0, std::min(255, (n >> 8) + 16)));
         remainder[i] = static_cast<uint8_t>(n & 255);
     }
@@ -317,8 +328,8 @@ inline void artwork_to_yuv(const std::vector<uint32_t>& pixels,
             for (int dy = 0; dy < 2; ++dy) for (int dx = 0; dx < 2; ++dx) {
                 const uint32_t p = pixels[static_cast<size_t>(y + dy) * kArtWidth + x + dx];
                 const int r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
-                su += std::max(0, std::min(255, ((-38*r - 74*g + 112*b + 128) >> 8) + 128));
-                sv += std::max(0, std::min(255, ((112*r - 94*g - 18*b + 128) >> 8) + 128));
+                su += std::max(0, std::min(255, ((-26*r - 87*g + 112*b + 128) >> 8) + 128));
+                sv += std::max(0, std::min(255, ((112*r - 102*g - 10*b + 128) >> 8) + 128));
             }
             const size_t at = static_cast<size_t>(y / 2) * (kArtWidth / 2) + x / 2;
             u_plane[at] = static_cast<uint8_t>((su + 2) / 4);

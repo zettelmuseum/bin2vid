@@ -181,7 +181,7 @@ Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSample(
             || info.width != kWidth || info.height != kHeight
             || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888
             || info.stride < static_cast<uint32_t>(kWidth * 4)) {
-        throw_io(env, "Das dekodierte Bild muss 1920x1080 ARGB_8888 sein.");
+        throw_io(env, "Das dekodierte Bild muss 1280x720 ARGB_8888 sein.");
         return nullptr;
     }
 
@@ -217,13 +217,14 @@ Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSample(
             std::memcpy(&actual, src + col * 4, sizeof(actual));
             const uint32_t expected = static_cast<uint32_t>(
                     reference[row * kWidth + col]);
-            observed_luma[row * kWidth + col] = static_cast<uint8_t>(
-                    (77 * (actual & 255) + 150 * ((actual >> 8) & 255)
-                    + 29 * ((actual >> 16) & 255)) >> 8);
-            reference_luma[row * kWidth + col] = static_cast<uint8_t>(
-                    (77 * ((expected >> 16) & 255)
-                    + 150 * ((expected >> 8) & 255)
-                    + 29 * (expected & 255)) >> 8);
+            observed_luma[row * kWidth + col] = bin2vid::artwork_gray709(
+                    static_cast<int>(actual & 255),
+                    static_cast<int>((actual >> 8) & 255),
+                    static_cast<int>((actual >> 16) & 255));
+            reference_luma[row * kWidth + col] = bin2vid::artwork_gray709(
+                    static_cast<int>((expected >> 16) & 255),
+                    static_cast<int>((expected >> 8) & 255),
+                    static_cast<int>(expected & 255));
         }
     }
     const auto decoded = sample_luma(observed_luma.data(), kWidth,
@@ -252,7 +253,7 @@ Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSampleBootstrap(
             || info.width != kWidth || info.height != kHeight
             || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888
             || info.stride < static_cast<uint32_t>(kWidth * 4)) {
-        throw_io(env, "Das Bootstrap-Bild muss 1920x1080 ARGB_8888 sein.");
+        throw_io(env, "Das Bootstrap-Bild muss 1280x720 ARGB_8888 sein.");
         return nullptr;
     }
     void* pixels = nullptr;
@@ -268,9 +269,10 @@ Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSampleBootstrap(
         for (int col = 0; col < kWidth; ++col) {
             uint32_t actual;
             std::memcpy(&actual, src + col * 4, sizeof(actual));
-            luma[row * kWidth + col] = static_cast<uint8_t>(
-                    (77 * (actual & 255) + 150 * ((actual >> 8) & 255)
-                    + 29 * ((actual >> 16) & 255)) >> 8);
+            luma[row * kWidth + col] = bin2vid::artwork_gray709(
+                    static_cast<int>(actual & 255),
+                    static_cast<int>((actual >> 8) & 255),
+                    static_cast<int>((actual >> 16) & 255));
         }
     }
     const auto decoded = bin2vid::sample_luma_blind(luma.data(), kWidth, kCells);
@@ -339,7 +341,7 @@ Java_de_zettelmuseum_bin2vid_NativeFramePacketCodec_nativeEncodeFrame(
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_de_zettelmuseum_bin2vid_NativeFramePacketCodec_nativeDecodePayload(
-        JNIEnv* env, jclass, jintArray symbols_array) {
+        JNIEnv* env, jclass, jintArray symbols_array, jfloatArray confidence_array) {
     if (symbols_array == nullptr
             || env->GetArrayLength(symbols_array) != bin2vid::kPacketCells) {
         throw_io(env, "Ungültige Bildsymbol-Anzahl für den nativen Frame-Decoder.");
@@ -349,8 +351,21 @@ Java_de_zettelmuseum_bin2vid_NativeFramePacketCodec_nativeDecodePayload(
     env->GetIntArrayRegion(symbols_array, 0, bin2vid::kPacketCells,
             reinterpret_cast<jint*>(symbols.data()));
     if (env->ExceptionCheck()) return nullptr;
+
+    jfloat* confidence = nullptr;
+    if (confidence_array != nullptr) {
+        if (env->GetArrayLength(confidence_array)
+                != kCells * bin2vid::kBitsPerCell) {
+            throw_io(env, "Ungültige Confidence-Dimensionen für den nativen Frame-Decoder.");
+            return nullptr;
+        }
+        confidence = env->GetFloatArrayElements(confidence_array, nullptr);
+        if (confidence == nullptr) return nullptr;
+    }
     try {
-        const auto decoded = bin2vid::decode_packet_frame(symbols);
+        const auto decoded = bin2vid::decode_packet_frame(symbols, confidence);
+        if (confidence != nullptr)
+            env->ReleaseFloatArrayElements(confidence_array, confidence, JNI_ABORT);
         jbyteArray result = env->NewByteArray(static_cast<jsize>(decoded.payload.size()));
         if (result == nullptr) return nullptr;
         if (!decoded.payload.empty()) {
@@ -360,6 +375,8 @@ Java_de_zettelmuseum_bin2vid_NativeFramePacketCodec_nativeDecodePayload(
         }
         return result;
     } catch (const std::exception& error) {
+        if (confidence != nullptr)
+            env->ReleaseFloatArrayElements(confidence_array, confidence, JNI_ABORT);
         throw_io(env, error.what());
         return nullptr;
     }
@@ -406,18 +423,22 @@ Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWriteRaw(
 extern "C" JNIEXPORT jintArray JNICALL
 Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSampleGray(
         JNIEnv* env, jclass, jbyteArray gray_array,
-        jintArray reference_array, jint cell_limit) {
+        jintArray reference_array, jint cell_limit, jfloatArray confidence_array) {
     constexpr int pixel_count = kWidth * kHeight;
     if (gray_array == nullptr || reference_array == nullptr
             || env->GetArrayLength(gray_array) != pixel_count
             || env->GetArrayLength(reference_array) != pixel_count
+            || confidence_array == nullptr
+            || env->GetArrayLength(confidence_array) != kCells * bin2vid::kBitsPerCell
             || cell_limit < 1 || cell_limit > kCells) {
         throw_io(env, "Ungültige Graustufen-Dimensionen für den nativen Frame-Decoder.");
         return nullptr;
     }
     jbyte* gray = env->GetByteArrayElements(gray_array, nullptr);
     jint* reference = env->GetIntArrayElements(reference_array, nullptr);
-    if (gray == nullptr || reference == nullptr) {
+    jfloat* confidence = env->GetFloatArrayElements(confidence_array, nullptr);
+    if (gray == nullptr || reference == nullptr || confidence == nullptr) {
+        if (confidence) env->ReleaseFloatArrayElements(confidence_array, confidence, JNI_ABORT);
         if (reference) env->ReleaseIntArrayElements(reference_array, reference, JNI_ABORT);
         if (gray) env->ReleaseByteArrayElements(gray_array, gray, JNI_ABORT);
         throw_io(env, "Nicht genügend Speicher für den nativen Graustufen-Decoder.");
@@ -428,14 +449,15 @@ Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSampleGray(
         const uint32_t argb = static_cast<uint32_t>(reference[i]);
         // FFmpeg's yuv420p -> gray conversion expands limited-range Y
         // back to full-range grayscale. Match nativeSample/nativeSampleRgb.
-        reference_luma[i] = static_cast<uint8_t>(
-                (77 * ((argb >> 16) & 255)
-                + 150 * ((argb >> 8) & 255)
-                + 29 * (argb & 255)) >> 8);
+        reference_luma[i] = bin2vid::artwork_gray709(
+                static_cast<int>((argb >> 16) & 255),
+                static_cast<int>((argb >> 8) & 255),
+                static_cast<int>(argb & 255));
     }
     const auto decoded = sample_luma(
             reinterpret_cast<const uint8_t*>(gray), kWidth,
-            reference_luma.data(), kWidth, cell_limit);
+            reference_luma.data(), kWidth, cell_limit, confidence);
+    env->ReleaseFloatArrayElements(confidence_array, confidence, 0);
     env->ReleaseIntArrayElements(reference_array, reference, JNI_ABORT);
     env->ReleaseByteArrayElements(gray_array, gray, JNI_ABORT);
     jintArray result = env->NewIntArray(kCells);
@@ -495,12 +517,11 @@ Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSampleRgb(
         const int green = static_cast<uint8_t>(rgb[i * 3 + 1]);
         const int blue = static_cast<uint8_t>(rgb[i * 3 + 2]);
         const uint32_t argb = static_cast<uint32_t>(reference[i]);
-        observed_luma[i] = static_cast<uint8_t>(
-                (77 * red + 150 * green + 29 * blue) >> 8);
-        reference_luma[i] = static_cast<uint8_t>(
-                (77 * ((argb >> 16) & 255)
-                + 150 * ((argb >> 8) & 255)
-                + 29 * (argb & 255)) >> 8);
+        observed_luma[i] = bin2vid::artwork_gray709(red, green, blue);
+        reference_luma[i] = bin2vid::artwork_gray709(
+                static_cast<int>((argb >> 16) & 255),
+                static_cast<int>((argb >> 8) & 255),
+                static_cast<int>(argb & 255));
     }
     const auto decoded = sample_luma(observed_luma.data(), kWidth,
             reference_luma.data(), kWidth, cell_limit);

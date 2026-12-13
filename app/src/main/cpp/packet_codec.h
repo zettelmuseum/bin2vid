@@ -12,7 +12,7 @@
 namespace bin2vid {
 constexpr int kPacketCells = 160 * 90;
 constexpr int kPacketHeaderBytes = 113;
-constexpr int kPacketBitsPerSymbol = 6;
+constexpr int kPacketBitsPerSymbol = 11;
 constexpr int kPacketHeaderSymbols = kPacketHeaderBytes * 8;
 constexpr int kPacketHeaderCopies = 3;
 constexpr int kPacketPilotCells = 64;
@@ -20,9 +20,10 @@ constexpr int kPacketDataStart = kPacketPilotCells + kPacketHeaderSymbols * kPac
 constexpr int kPacketDataBytesPerWord = 184;
 constexpr int kPacketParityBytes = 71;
 constexpr int kPacketCodewordBytes = 255;
-constexpr int kPacketWordsPerFrame = 34;
+constexpr int kPacketWordsPerFrame = 62;
 constexpr int kPacketErasureBytesPerWord = 61;
-constexpr int kPacketCodewordSymbols = kPacketCodewordBytes * 8 / kPacketBitsPerSymbol;
+constexpr int kPacketCodewordSymbols =
+        (kPacketCodewordBytes * 8 + kPacketBitsPerSymbol - 1) / kPacketBitsPerSymbol;
 constexpr int kPacketPayloadBytes = kPacketDataBytesPerWord * kPacketWordsPerFrame;
 constexpr int kPacketMaxQuoteBytes = 72;
 static_assert(kPacketDataStart + kPacketWordsPerFrame * kPacketCodewordSymbols <= kPacketCells,
@@ -63,7 +64,7 @@ inline uint32_t packet_get_u32(const uint8_t* p) {
     return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3];
 }
 inline uint32_t packet_pilot_symbol(uint32_t index) {
-    return ((index * 1103515245u + 12345u) >> 26) & 63u;
+    return ((index * 1103515245u + 12345u) >> 21) & 2047u;
 }
 
 // One fixed, cross-language Fisher-Yates permutation spreads header and
@@ -99,7 +100,7 @@ inline std::array<uint8_t, kPacketHeaderBytes> packet_make_header(
     if (m.quote.size() > kPacketMaxQuoteBytes)
         throw std::invalid_argument("quote exceeds 72 UTF-8 bytes");
     std::array<uint8_t, kPacketHeaderBytes> h{};
-    h[0]='B'; h[1]='2'; h[2]='V'; h[3]='2'; h[4]=7; h[5]=m.compressed ? 1 : 0;
+    h[0]='B'; h[1]='2'; h[2]='V'; h[3]='2'; h[4]=8; h[5]=m.compressed ? 1 : 0;
     packet_put_u32(h.data()+6, static_cast<uint32_t>(m.sequence));
     packet_put_u32(h.data()+10, static_cast<uint32_t>(m.total_frames));
     packet_put_u32(h.data()+14, static_cast<uint32_t>(m.original_length));
@@ -142,7 +143,8 @@ inline std::array<int32_t, kPacketCells> encode_packet_frame(
             int value = 0;
             for (int bit = 0; bit < kPacketBitsPerSymbol; ++bit) {
                 const int bit_index = symbol * kPacketBitsPerSymbol + bit;
-                value = (value << 1) | ((code[bit_index / 8] >> (7 - bit_index % 8)) & 1);
+                value = (value << 1) | (bit_index < kPacketCodewordBytes * 8
+                        ? ((code[bit_index / 8] >> (7 - bit_index % 8)) & 1) : 0);
             }
             symbols[packet_cell_position(kPacketDataStart+symbol*kPacketWordsPerFrame+word)] = value;
         }
@@ -162,7 +164,7 @@ inline PacketHeader decode_packet_header(const std::array<int32_t,kPacketCells>&
         if (ones >= (kPacketHeaderCopies * kPacketBitsPerSymbol) / 2 + 1)
             h[bit_index / 8] |= static_cast<uint8_t>(1u << (7 - bit_index % 8));
     }
-    if (h[0]!='B'||h[1]!='2'||h[2]!='V'||h[3]!='2'||h[4]!=7)
+    if (h[0]!='B'||h[1]!='2'||h[2]!='V'||h[3]!='2'||h[4]!=8)
         throw std::runtime_error("unsupported packet header");
     const uint32_t stored=packet_get_u32(h.data()+30);
     if (stored!=packet_header_crc(h)) throw std::runtime_error("packet header CRC mismatch");
@@ -190,12 +192,17 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
     for (int word=0;word<kPacketWordsPerFrame;++word) {
         std::vector<uint8_t> code(kPacketCodewordBytes,0);
         for (int symbol=0;symbol<kPacketCodewordSymbols;++symbol) {
-            const uint8_t value = static_cast<uint8_t>(
-                    symbols[packet_cell_position(kPacketDataStart+symbol*kPacketWordsPerFrame+word)]) & 63u;
+            const uint16_t value = static_cast<uint16_t>(
+                    symbols[packet_cell_position(kPacketDataStart+symbol*kPacketWordsPerFrame+word)])
+                    & ((1u << kPacketBitsPerSymbol) - 1u);
             for (int bit=0;bit<kPacketBitsPerSymbol;++bit) {
                 const int bit_index = symbol * kPacketBitsPerSymbol + bit;
-                const uint8_t decoded_bit = static_cast<uint8_t>((value >> (5-bit)) & 1u);
-                code[bit_index / 8] |= static_cast<uint8_t>(decoded_bit << (7 - bit_index % 8));
+                if (bit_index < kPacketCodewordBytes * 8) {
+                    const uint8_t decoded_bit = static_cast<uint8_t>(
+                            (value >> (kPacketBitsPerSymbol - 1 - bit)) & 1u);
+                    code[bit_index / 8] |= static_cast<uint8_t>(
+                            decoded_bit << (7 - bit_index % 8));
+                }
             }
         }
         bool corrected = false;
@@ -214,7 +221,7 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
                 for (int bit = 0; bit < 8; ++bit) {
                     const int bit_index = byte_index * 8 + bit;
                     const int symbol_index = bit_index / kPacketBitsPerSymbol;
-                    const int channel = 5 - (bit_index % kPacketBitsPerSymbol);
+                    const int channel = kPacketBitsPerSymbol - 1 - (bit_index % kPacketBitsPerSymbol);
                     const int cell = packet_cell_position(
                             kPacketDataStart + symbol_index * kPacketWordsPerFrame + word);
                     score = std::min(score, confidence[cell * kPacketBitsPerSymbol + channel]);

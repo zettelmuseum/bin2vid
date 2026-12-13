@@ -107,9 +107,10 @@ public final class ArtFrameCodec {
         return NativeFrameReader.sampleBootstrapGray(gray);
     }
 
-    public static int[] sampleGray(byte[] gray, String quote, int visualSeed) {
+    public static int[] sampleGray(byte[] gray, String quote, int visualSeed,
+                                   float[] confidence) {
         return NativeFrameReader.sampleGray(gray, seededReferencePixels(quote, visualSeed),
-                FramePacketCodec.CELL_COUNT);
+                FramePacketCodec.CELL_COUNT, confidence);
     }
 
     public static int[] sampleBootstrapRgb(byte[] rgb) {
