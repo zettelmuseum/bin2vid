@@ -25,6 +25,16 @@ final class NativeFrameReader {
     private static native int[] nativeSampleGray(byte[] gray, int[] reference,
                                                   int cellLimit);
 
+    static int[] sampleBootstrapGray(byte[] gray) {
+        if (gray == null || gray.length != FramePacketCodec.VIDEO_WIDTH
+                * FramePacketCodec.VIDEO_HEIGHT) {
+            throw new IllegalArgumentException("Wrong grayscale bootstrap frame size");
+        }
+        return nativeSampleBootstrapGray(gray);
+    }
+
+    private static native int[] nativeSampleBootstrapGray(byte[] gray);
+
     static int[] sampleRgb(byte[] rgb, int[] reference, int cellLimit) {
         if (rgb == null || rgb.length != FramePacketCodec.VIDEO_WIDTH
                 * FramePacketCodec.VIDEO_HEIGHT * 3) {
