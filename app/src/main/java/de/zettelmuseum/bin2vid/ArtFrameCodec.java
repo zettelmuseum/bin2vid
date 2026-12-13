@@ -90,8 +90,7 @@ public final class ArtFrameCodec {
     }
 
     public static int[] sampleBootstrapGray(byte[] gray) {
-        return NativeFrameReader.sampleGray(gray, bootstrapPixels(),
-                FramePacketCodec.BOOTSTRAP_CELLS);
+        return NativeFrameReader.sampleBootstrapGray(gray);
     }
 
     public static int[] sampleGray(byte[] gray, String quote, int visualSeed) {
