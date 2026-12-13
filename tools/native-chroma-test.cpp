@@ -85,6 +85,9 @@ int main(int argc, char** argv) {
     uint64_t symbol_errors = 0;
     uint64_t luma_abs_delta = 0;
     uint64_t chroma_abs_delta = 0;
+    uint64_t chroma_delta_squared = 0;
+    uint64_t chroma_max_abs_delta = 0;
+    uint64_t chroma_boundary_samples = 0;
 
     for (int frame_index = 0; frame_index < kFrames; ++frame_index) {
         if (encode) {
@@ -103,11 +106,20 @@ int main(int argc, char** argv) {
                 luma_abs_delta += static_cast<uint64_t>(
                         std::abs(static_cast<int>(frame[i]) - base_y[i]));
             for (size_t i = 0; i < kChromaSize; ++i) {
-                chroma_abs_delta += static_cast<uint64_t>(
-                        std::abs(static_cast<int>(frame[kYSize + i]) - base_u[i]));
-                chroma_abs_delta += static_cast<uint64_t>(
-                        std::abs(static_cast<int>(frame[kYSize + kChromaSize + i])
-                                - base_v[i]));
+                const uint8_t out_u = frame[kYSize + i];
+                const uint8_t out_v = frame[kYSize + kChromaSize + i];
+                const int du = static_cast<int>(out_u) - base_u[i];
+                const int dv = static_cast<int>(out_v) - base_v[i];
+                for (int delta : {du, dv}) {
+                    const uint64_t magnitude = static_cast<uint64_t>(std::abs(delta));
+                    chroma_abs_delta += magnitude;
+                    chroma_delta_squared += magnitude * magnitude;
+                    chroma_max_abs_delta = std::max(chroma_max_abs_delta, magnitude);
+                }
+                if ((out_u == 16 || out_u == 240) && out_u != base_u[i])
+                    ++chroma_boundary_samples;
+                if ((out_v == 16 || out_v == 240) && out_v != base_v[i])
+                    ++chroma_boundary_samples;
             }
             if (!write_all(video, frame.data(), frame.size())
                     || !write_all(symbol_file, symbols.data(), symbols.size())) {
@@ -152,10 +164,14 @@ int main(int argc, char** argv) {
                         * kChromaCarriers * 2 * kFrames,
                 static_cast<double>(kChromaCells)
                         * kChromaCarriers * 2 * kFrames / 8.0);
-        std::printf("Average source-plane change: luma %.4f, combined chroma %.4f "
-                "sample levels; no luma carrier was added.\n",
+        std::printf("Average source-plane change: luma %.4f, combined chroma MAE %.4f, "
+                "RMS %.4f, max %llu levels; boundary samples %llu / %.0f.\\n",
                 static_cast<double>(luma_abs_delta) / (kFrames * kYSize),
-                static_cast<double>(chroma_abs_delta) / chroma_samples);
+                static_cast<double>(chroma_abs_delta) / chroma_samples,
+                std::sqrt(static_cast<double>(chroma_delta_squared) / chroma_samples),
+                static_cast<unsigned long long>(chroma_max_abs_delta),
+                static_cast<unsigned long long>(chroma_boundary_samples),
+                chroma_samples);
         return 0;
     }
 
