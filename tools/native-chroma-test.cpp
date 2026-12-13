@@ -62,8 +62,8 @@ int main(int argc, char** argv) {
     if (argc >= 6) {
         char* end = nullptr;
         const long value = std::strtol(argv[5], &end, 10);
-        if (end == argv[5] || *end != '\0' || value < 0 || value > 1) {
-            std::fprintf(stderr, "carrier set must be 0 or 1\n");
+        if (end == argv[5] || *end != '\0' || value < 0 || value > 2) {
+            std::fprintf(stderr, "carrier set must be 0, 1 or 2\n");
             return 2;
         }
         carrier_set = static_cast<int>(value);

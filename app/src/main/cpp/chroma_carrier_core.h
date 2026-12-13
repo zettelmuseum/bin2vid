@@ -53,7 +53,14 @@ inline const ChromaBasis& chroma_basis(int carrier_set = 0) {
         };
         return make_chroma_basis(frequencies);
     }();
-    return carrier_set == 1 ? smooth_frequency : high_frequency;
+    static const ChromaBasis axis_frequency = [] {
+        constexpr int frequencies[kChromaCarriers][2] = {
+                {1, 0}, {0, 1}, {2, 0}, {0, 2}
+        };
+        return make_chroma_basis(frequencies);
+    }();
+    return carrier_set == 2 ? axis_frequency
+            : carrier_set == 1 ? smooth_frequency : high_frequency;
 }
 
 inline void write_chroma_plane(uint8_t* output, int row_stride,
