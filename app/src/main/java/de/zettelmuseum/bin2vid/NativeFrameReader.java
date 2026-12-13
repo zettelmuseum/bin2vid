@@ -35,6 +35,17 @@ final class NativeFrameReader {
 
     private static native int[] nativeSampleBootstrapGray(byte[] gray);
 
+    static int[] sampleBootstrap(Bitmap bitmap) {
+        if (bitmap == null || bitmap.isRecycled()
+                || bitmap.getWidth() != FramePacketCodec.VIDEO_WIDTH
+                || bitmap.getHeight() != FramePacketCodec.VIDEO_HEIGHT) {
+            throw new IllegalArgumentException("Wrong bootstrap bitmap dimensions");
+        }
+        return nativeSampleBootstrap(bitmap);
+    }
+
+    private static native int[] nativeSampleBootstrap(Bitmap bitmap);
+
     static int[] sampleRgb(byte[] rgb, int[] reference, int cellLimit) {
         if (rgb == null || rgb.length != FramePacketCodec.VIDEO_WIDTH
                 * FramePacketCodec.VIDEO_HEIGHT * 3) {
