@@ -1,14 +1,11 @@
 #pragma once
-
 #include "carrier_core.h"
-
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 
 namespace bin2vid {
-
 constexpr int kChromaTile = 4;
 constexpr int kChromaWidth = kWidth / 2;
 constexpr int kChromaHeight = kHeight / 2;
@@ -18,43 +15,53 @@ constexpr int kChromaCells = kChromaGridWidth * kChromaGridHeight;
 constexpr int kChromaCarriers = 4;
 constexpr float kChromaAmplitude = 34.0f;
 
-inline const std::array<std::array<std::array<float, kChromaTile>,
-        kChromaTile>, kChromaCarriers>& chroma_basis() {
-    static const auto value = [] {
-        std::array<std::array<std::array<float, kChromaTile>,
-                kChromaTile>, kChromaCarriers> result{};
+using ChromaBasis = std::array<std::array<std::array<float, kChromaTile>,
+        kChromaTile>, kChromaCarriers>;
+
+inline ChromaBasis make_chroma_basis(const int (*frequencies)[2]) {
+    ChromaBasis result{};
+    for (int k = 0; k < kChromaCarriers; ++k) {
+        double norm = 0.0;
+        for (int y = 0; y < kChromaTile; ++y) {
+            for (int x = 0; x < kChromaTile; ++x) {
+                const double v = std::cos(3.14159265358979323846
+                        * (x + 0.5) * frequencies[k][0] / kChromaTile)
+                        * std::cos(3.14159265358979323846
+                        * (y + 0.5) * frequencies[k][1] / kChromaTile);
+                result[k][y][x] = static_cast<float>(v);
+                norm += v * v;
+            }
+        }
+        const float scale = static_cast<float>(1.0 / std::sqrt(norm));
+        for (int y = 0; y < kChromaTile; ++y)
+            for (int x = 0; x < kChromaTile; ++x)
+                result[k][y][x] *= scale;
+    }
+    return result;
+}
+
+inline const ChromaBasis& chroma_basis(int carrier_set = 0) {
+    static const ChromaBasis high_frequency = [] {
         constexpr int frequencies[kChromaCarriers][2] = {
                 {1, 1}, {1, 2}, {2, 1}, {2, 2}
         };
-        for (int k = 0; k < kChromaCarriers; ++k) {
-            double norm = 0.0;
-            for (int y = 0; y < kChromaTile; ++y) {
-                for (int x = 0; x < kChromaTile; ++x) {
-                    const double v = std::cos(3.14159265358979323846
-                            * (x + 0.5) * frequencies[k][0] / kChromaTile)
-                            * std::cos(3.14159265358979323846
-                            * (y + 0.5) * frequencies[k][1] / kChromaTile);
-                    result[k][y][x] = static_cast<float>(v);
-                    norm += v * v;
-                }
-            }
-            const float scale = static_cast<float>(1.0 / std::sqrt(norm));
-            for (int y = 0; y < kChromaTile; ++y)
-                for (int x = 0; x < kChromaTile; ++x)
-                    result[k][y][x] *= scale;
-        }
-        return result;
+        return make_chroma_basis(frequencies);
     }();
-    return value;
+    static const ChromaBasis smooth_frequency = [] {
+        constexpr int frequencies[kChromaCarriers][2] = {
+                {1, 0}, {0, 1}, {1, 1}, {0, 2}
+        };
+        return make_chroma_basis(frequencies);
+    }();
+    return carrier_set == 1 ? smooth_frequency : high_frequency;
 }
 
-// A deterministic color-residual channel. The base U/V image is regenerated
-// from the same artwork seed and quote; symbols change only chroma, not luma.
 inline void write_chroma_plane(uint8_t* output, int row_stride,
                                const uint8_t* reference,
                                const uint8_t* symbols, int bit_offset,
-                               float amplitude = kChromaAmplitude) {
-    const auto& basis = chroma_basis();
+                               float amplitude = kChromaAmplitude,
+                               int carrier_set = 0) {
+    const auto& basis = chroma_basis(carrier_set);
     for (int ty = 0; ty < kChromaGridHeight; ++ty) {
         for (int tx = 0; tx < kChromaGridWidth; ++tx) {
             const int cell = ty * kChromaGridWidth + tx;
@@ -82,9 +89,9 @@ inline void write_chroma_plane(uint8_t* output, int row_stride,
 inline std::array<uint8_t, kChromaCells> sample_chroma_plane(
         const uint8_t* observed, int observed_stride,
         const uint8_t* reference, int cell_limit = kChromaCells,
-        float* confidence = nullptr) {
+        float* confidence = nullptr, int carrier_set = 0) {
     std::array<uint8_t, kChromaCells> decoded{};
-    const auto& basis = chroma_basis();
+    const auto& basis = chroma_basis(carrier_set);
     const int limit = std::max(0, std::min(cell_limit, kChromaCells));
     for (int cell = 0; cell < limit; ++cell) {
         const int ox = (cell % kChromaGridWidth) * kChromaTile;
@@ -109,5 +116,4 @@ inline std::array<uint8_t, kChromaCells> sample_chroma_plane(
     }
     return decoded;
 }
-
 } // namespace bin2vid

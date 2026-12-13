@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <cmath>
 #include <cstring>
 #include <vector>
 
@@ -39,13 +41,33 @@ void make_reference(std::vector<uint8_t>& y, std::vector<uint8_t>& u,
 
 int main(int argc, char** argv) {
     using namespace bin2vid;
-    if (argc != 4 || (std::strcmp(argv[1], "encode") != 0
+    if ((argc < 4 || argc > 6) || (std::strcmp(argv[1], "encode") != 0
             && std::strcmp(argv[1], "verify") != 0)) {
         std::fprintf(stderr,
-                "usage: %s encode|verify yuv420-video symbols.bin\n", argv[0]);
+                "usage: %s encode|verify yuv420-video symbols.bin [amplitude] [carrier-set-0-or-1]\n", argv[0]);
         return 2;
     }
     const bool encode = std::strcmp(argv[1], "encode") == 0;
+    float amplitude = kChromaAmplitude;
+    if (argc >= 5) {
+        char* end = nullptr;
+        amplitude = std::strtof(argv[4], &end);
+        if (end == argv[4] || *end != '\0' || !std::isfinite(amplitude)
+                || amplitude < 1.0f || amplitude > 80.0f) {
+            std::fprintf(stderr, "invalid amplitude\n");
+            return 2;
+        }
+    }
+    int carrier_set = 0;
+    if (argc >= 6) {
+        char* end = nullptr;
+        const long value = std::strtol(argv[5], &end, 10);
+        if (end == argv[5] || *end != '\0' || value < 0 || value > 1) {
+            std::fprintf(stderr, "carrier set must be 0 or 1\n");
+            return 2;
+        }
+        carrier_set = static_cast<int>(value);
+    }
     FILE* video = std::fopen(argv[2], encode ? "wb" : "rb");
     FILE* symbol_file = std::fopen(argv[3], encode ? "wb" : "rb");
     if (video == nullptr || symbol_file == nullptr) {
@@ -74,9 +96,9 @@ int main(int argc, char** argv) {
             std::copy(base_v.begin(), base_v.end(),
                     frame.begin() + static_cast<long>(kYSize + kChromaSize));
             write_chroma_plane(frame.data() + kYSize, kChromaWidth,
-                    base_u.data(), symbols.data(), 0);
+                    base_u.data(), symbols.data(), 0, amplitude, carrier_set);
             write_chroma_plane(frame.data() + kYSize + kChromaSize,
-                    kChromaWidth, base_v.data(), symbols.data(), 4);
+                    kChromaWidth, base_v.data(), symbols.data(), 4, amplitude, carrier_set);
             for (size_t i = 0; i < kYSize; ++i)
                 luma_abs_delta += static_cast<uint64_t>(
                         std::abs(static_cast<int>(frame[i]) - base_y[i]));
@@ -99,10 +121,10 @@ int main(int argc, char** argv) {
                 return 2;
             }
             const auto decoded_u = sample_chroma_plane(frame.data() + kYSize,
-                    kChromaWidth, base_u.data());
+                    kChromaWidth, base_u.data(), kChromaCells, nullptr, carrier_set);
             const auto decoded_v = sample_chroma_plane(
                     frame.data() + kYSize + kChromaSize, kChromaWidth,
-                    base_v.data());
+                    base_v.data(), kChromaCells, nullptr, carrier_set);
             for (int cell = 0; cell < kChromaCells; ++cell) {
                 const uint8_t expected_u = symbols[cell] & 0x0f;
                 const uint8_t expected_v = (symbols[cell] >> 4) & 0x0f;
@@ -123,9 +145,9 @@ int main(int argc, char** argv) {
     if (encode) {
         const double chroma_samples = static_cast<double>(kFrames)
                 * 2.0 * kChromaSize;
-        std::printf("Encoded synthetic chroma channel: %d bits/cell, %d cells/frame, "
+        std::printf("Encoded synthetic chroma channel: set=%d amplitude=%.1f; %d bits/cell, %d cells/frame, "
                 "%d fps; gross capacity %.0f bit/s (%.0f byte/s).\n",
-                kChromaCarriers * 2, kChromaCells,
+                carrier_set, amplitude, kChromaCarriers * 2, kChromaCells,
                 kFrames, static_cast<double>(kChromaCells)
                         * kChromaCarriers * 2 * kFrames,
                 static_cast<double>(kChromaCells)
@@ -137,9 +159,9 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    std::printf("Chroma raw BER: %llu / %llu bits (%.4f%%); cells with any error: "
+    std::printf("Chroma raw BER (set=%d amplitude=%.1f): %llu / %llu bits (%.4f%%); cells with any error: "
             "%llu / %llu.\n",
-            static_cast<unsigned long long>([&] {
+            carrier_set, amplitude, static_cast<unsigned long long>([&] {
                 uint64_t total = 0;
                 for (uint64_t value : bit_errors) total += value;
                 return total;
