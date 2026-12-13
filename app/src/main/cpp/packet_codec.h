@@ -238,7 +238,7 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
                 for (const auto& item:quality) byte_quality[item.second]=item.first;
                 std::vector<uint8_t> best;
                 double best_cost=std::numeric_limits<double>::infinity();
-                for (int count=0; count<=kPacketParityBytes; count+=8) {
+                for (int count=0; count<=kPacketParityBytes; ++count) {
                     std::vector<uint8_t> candidate=received;
                     try {
                         if (count==0) ReedSolomon256::decode(candidate,kPacketParityBytes);
