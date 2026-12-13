@@ -21,7 +21,7 @@ inline const std::array<std::array<std::array<float, kTile>, kTile>, kBitsPerCel
     static const auto value = [] {
         std::array<std::array<std::array<float, kTile>, kTile>, kBitsPerCell> result{};
         constexpr int carriers[kBitsPerCell][2] = {
-                {1, 0}, {0, 1}, {1, 1}, {2, 0}, {0, 2}, {2, 1}
+                {1, 1}, {1, 2}, {2, 1}, {2, 2}, {1, 3}, {3, 1}
         };
         for (int k = 0; k < kBitsPerCell; ++k) {
             double norm = 0.0;
