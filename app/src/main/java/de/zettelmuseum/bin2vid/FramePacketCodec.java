@@ -6,31 +6,56 @@ import java.nio.charset.StandardCharsets;
 import java.util.zip.CRC32;
 
 public final class FramePacketCodec {
-    public static final int GRID_WIDTH = 160;
-    public static final int GRID_HEIGHT = 90;
+    public static final int GRID_WIDTH = 192;
+    public static final int GRID_HEIGHT = 108;
     public static final int CELL_COUNT = GRID_WIDTH * GRID_HEIGHT;
     public static final int HEADER_BYTES = 113;
     public static final int HEADER_SYMBOLS = HEADER_BYTES * 2;
-    public static final int HEADER_REPETITIONS = 5;
+    public static final int HEADER_REPETITIONS = 9;
     public static final int PILOT_CELLS = 64;
     public static final int DATA_START =
             PILOT_CELLS + HEADER_SYMBOLS * HEADER_REPETITIONS;
     public static final int DATA_BYTES_PER_WORD = 191;
     public static final int PARITY_BYTES = 64;
     public static final int CODEWORD_BYTES = DATA_BYTES_PER_WORD + PARITY_BYTES;
-    public static final int WORDS_PER_FRAME = 25;
+    public static final int WORDS_PER_FRAME = 35;
     public static final int CODEWORD_SYMBOLS = CODEWORD_BYTES * 2;
     public static final int PAYLOAD_BYTES_PER_FRAME = DATA_BYTES_PER_WORD * WORDS_PER_FRAME;
     public static final int UNIQUE_FRAME_COPIES = 1;
     public static final int VIDEO_WIDTH = 1920;
     public static final int VIDEO_HEIGHT = 1080;
     public static final int FRAME_RATE = 24;
-    public static final int TILE_SIZE = 12;
+    public static final int TILE_SIZE = 10;
     public static final int GRID_TOP = 0;
     public static final int MAX_QUOTE_BYTES = 72;
-    public static final int BOOTSTRAP_CELLS = DATA_START;
+    public static final int BOOTSTRAP_CELLS = CELL_COUNT;
 
     private static final byte[] MAGIC = new byte[] { 'B', '2', 'V', '2' };
+    private static final int[] CELL_ORDER = buildCellOrder();
+
+    private static int[] buildCellOrder() {
+        int[] order = new int[CELL_COUNT];
+        for (int i = 0; i < CELL_COUNT; i++) order[i] = i;
+        int state = 0x7F4A7C15;
+        for (int i = CELL_COUNT - 1; i > 0; i--) {
+            state ^= state << 13;
+            state ^= state >>> 17;
+            state ^= state << 5;
+            long unsigned = state & 0xFFFFFFFFL;
+            int j = (int) (unsigned % (i + 1L));
+            int temporary = order[i];
+            order[i] = order[j];
+            order[j] = temporary;
+        }
+        return order;
+    }
+
+    private static int cellPosition(int logicalIndex) {
+        if (logicalIndex < 0 || logicalIndex >= CELL_COUNT) {
+            throw new IllegalArgumentException("Packet logical cell index out of range");
+        }
+        return CELL_ORDER[logicalIndex];
+    }
 
     static {
         if (DATA_START + WORDS_PER_FRAME * CODEWORD_SYMBOLS > CELL_COUNT) {
@@ -89,7 +114,7 @@ public final class FramePacketCodec {
             throw new IllegalArgumentException("Wrong frame symbol count");
         }
         byte[] current = decodeHeaderBytes(symbols, HEADER_BYTES);
-        if ((current[4] & 0xFF) == 6 && getInt(current, 30) == headerCrc(current)) {
+        if ((current[4] & 0xFF) == 7 && getInt(current, 30) == headerCrc(current)) {
             return parseHeader(current);
         }
         throw new IllegalArgumentException("Frame header checksum failed");
@@ -103,7 +128,7 @@ public final class FramePacketCodec {
             for (int bit = 0; bit < 4; bit++) {
                 int ones = 0;
                 for (int copy = 0; copy < HEADER_REPETITIONS; copy++) {
-                    int index = PILOT_CELLS + copy * headerSymbols + nibble;
+                    int index = cellPosition(PILOT_CELLS + copy * headerSymbols + nibble);
                     ones += (symbols[index] >>> bit) & 1;
                 }
                 if (ones >= HEADER_REPETITIONS / 2 + 1) majority |= 1 << bit;
@@ -143,7 +168,7 @@ public final class FramePacketCodec {
         }
         return new DecodedHeader(sequence, totalFrames, originalLength, packedLength,
                 (flags & 1) != 0, fileCrc, chunkCrc, payloadLength, payloadCapacity,
-                6, visualSeed, quote, DATA_START, WORDS_PER_FRAME);
+                7, visualSeed, quote, DATA_START, WORDS_PER_FRAME);
     }
 
     public static DecodedFrame decodeFrame(int[] symbols) {
@@ -157,7 +182,7 @@ public final class FramePacketCodec {
                 || nibbleIndex < 0 || nibbleIndex >= CODEWORD_SYMBOLS) {
             throw new IllegalArgumentException("Codeword position out of range");
         }
-        return DATA_START + nibbleIndex * WORDS_PER_FRAME + word;
+        return cellPosition(DATA_START + nibbleIndex * WORDS_PER_FRAME + word);
     }
 
     public static int pilotSymbol(int index) {
@@ -168,7 +193,7 @@ public final class FramePacketCodec {
     private static byte[] readFirstCopy(int[] symbols, int byteCount) {
         byte[] result = new byte[byteCount];
         for (int i = 0; i < byteCount * 2; i++) {
-            int value = symbols[PILOT_CELLS + i] & 0x0F;
+            int value = symbols[cellPosition(PILOT_CELLS + i)] & 0x0F;
             if ((i & 1) == 0) result[i / 2] = (byte) (value << 4);
             else result[i / 2] |= (byte) value;
         }
