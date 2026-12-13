@@ -66,7 +66,7 @@ jobs:
           grep -q '^color_space=bt709$' /tmp/bin2vid-720p60-12m.probe
           grep -q '^color_transfer=bt709$' /tmp/bin2vid-720p60-12m.probe
           grep -q '^color_primaries=bt709$' /tmp/bin2vid-720p60-12m.probe
-          ffmpeg -y -v error -i /tmp/bin2vid-720p60-12m.mp4 -map 0:v:0 -vf scale=in_range=tv:out_range=pc:out_color_matrix=bt709 -fps_mode passthrough -pix_fmt gray -f rawvideo /tmp/bin2vid-carrier-720p60-decoded.y
+          ffmpeg -y -v error -i /tmp/bin2vid-720p60-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt gray -f rawvideo /tmp/bin2vid-carrier-720p60-decoded.y
           test "$(stat -c %s /tmp/bin2vid-carrier-720p60-decoded.y)" -eq "$((60 * 1280 * 720))"
           /tmp/bin2vid-native-video-test verify /tmp/bin2vid-carrier-720p60-decoded.y /tmp/bin2vid-carrier-symbols.bin
 
@@ -76,7 +76,7 @@ jobs:
           g++ -std=c++17 -O3 -Wall -Wextra -Werror tools/native-pipeline-test.cpp -o /tmp/bin2vid-native-pipeline-test
           /tmp/bin2vid-native-pipeline-test encode /tmp/bin2vid-720p60-pipeline-input.yuv /tmp/bin2vid-720p60-original.bin
           ffmpeg -y -v error -f rawvideo -pixel_format yuv420p -video_size 1280x720 -framerate 60 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -i /tmp/bin2vid-720p60-pipeline-input.yuv -an -c:v libx264 -preset medium -profile:v high -level:v 3.2 -b:v 12M -minrate 12M -maxrate 12M -bufsize 24M -x264-params nal-hrd=cbr:force-cfr=1 -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-720p60-pipeline-12m.mp4
-          ffmpeg -y -v error -i /tmp/bin2vid-720p60-pipeline-12m.mp4 -map 0:v:0 -vf scale=in_range=tv:out_range=pc:out_color_matrix=bt709 -fps_mode passthrough -pix_fmt gray -f rawvideo /tmp/bin2vid-720p60-pipeline-decoded.y
+          ffmpeg -y -v error -i /tmp/bin2vid-720p60-pipeline-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt gray -f rawvideo /tmp/bin2vid-720p60-pipeline-decoded.y
           test "$(stat -c %s /tmp/bin2vid-720p60-pipeline-decoded.y)" -eq "$((60 * 1280 * 720))"
           /tmp/bin2vid-native-pipeline-test verify /tmp/bin2vid-720p60-pipeline-decoded.y /tmp/bin2vid-720p60-original.bin
 
@@ -84,7 +84,7 @@ jobs:
         run: |
           set -eux
           ffmpeg -y -v error -i /tmp/bin2vid-720p60-pipeline-12m.mp4 -map 0:v:0 -an -c:v libx264 -preset medium -profile:v high -level:v 3.2 -b:v 12M -maxrate 12M -bufsize 24M -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-720p60-recompressed-12m.mp4
-          ffmpeg -y -v error -i /tmp/bin2vid-720p60-recompressed-12m.mp4 -map 0:v:0 -vf scale=in_range=tv:out_range=pc:out_color_matrix=bt709 -fps_mode passthrough -pix_fmt gray -f rawvideo /tmp/bin2vid-720p60-recompressed-decoded.y
+          ffmpeg -y -v error -i /tmp/bin2vid-720p60-recompressed-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt gray -f rawvideo /tmp/bin2vid-720p60-recompressed-decoded.y
           test "$(stat -c %s /tmp/bin2vid-720p60-recompressed-decoded.y)" -eq "$((60 * 1280 * 720))"
           /tmp/bin2vid-native-pipeline-test verify /tmp/bin2vid-720p60-recompressed-decoded.y /tmp/bin2vid-720p60-original.bin
 
