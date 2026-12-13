@@ -15,8 +15,8 @@ public final class FramePacketCodec {
     public static final int PILOT_CELLS = 64;
     public static final int DATA_START =
             PILOT_CELLS + HEADER_SYMBOLS * HEADER_REPETITIONS;
-    public static final int DATA_BYTES_PER_WORD = 207;
-    public static final int PARITY_BYTES = 48;
+    public static final int DATA_BYTES_PER_WORD = 191;
+    public static final int PARITY_BYTES = 64;
     public static final int CODEWORD_BYTES = DATA_BYTES_PER_WORD + PARITY_BYTES;
     public static final int WORDS_PER_FRAME = 25;
     public static final int CODEWORD_SYMBOLS = CODEWORD_BYTES * 2;
@@ -89,7 +89,7 @@ public final class FramePacketCodec {
             throw new IllegalArgumentException("Wrong frame symbol count");
         }
         byte[] current = decodeHeaderBytes(symbols, HEADER_BYTES);
-        if ((current[4] & 0xFF) == 5 && getInt(current, 30) == headerCrc(current)) {
+        if ((current[4] & 0xFF) == 6 && getInt(current, 30) == headerCrc(current)) {
             return parseHeader(current);
         }
         throw new IllegalArgumentException("Frame header checksum failed");
@@ -143,7 +143,7 @@ public final class FramePacketCodec {
         }
         return new DecodedHeader(sequence, totalFrames, originalLength, packedLength,
                 (flags & 1) != 0, fileCrc, chunkCrc, payloadLength, payloadCapacity,
-                5, visualSeed, quote, DATA_START, WORDS_PER_FRAME);
+                6, visualSeed, quote, DATA_START, WORDS_PER_FRAME);
     }
 
     public static DecodedFrame decodeFrame(int[] symbols) {
