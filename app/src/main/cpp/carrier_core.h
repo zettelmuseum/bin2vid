@@ -18,7 +18,7 @@ constexpr float kAmplitude = 52.0f;
 inline const std::array<std::array<std::array<float, kTile>, kTile>, kBitsPerCell>& basis() {
     static const auto value = [] {
         std::array<std::array<std::array<float, kTile>, kTile>, kBitsPerCell> result{};
-        constexpr int carriers[kBitsPerCell][2] = {{2, 2}, {2, 4}, {4, 2}, {4, 4}, {2, 6}, {6, 2}};
+        constexpr int carriers[kBitsPerCell][2] = {{1, 1}, {1, 2}, {2, 1}, {2, 2}, {1, 3}, {3, 1}};
         for (int k = 0; k < kBitsPerCell; ++k) {
             double norm = 0.0;
             for (int y = 0; y < kTile; ++y) {

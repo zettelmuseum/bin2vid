@@ -160,6 +160,17 @@ int main(int argc, char** argv) {
             }
             const auto symbols = sample_luma(decoded_y.data(), kWidth,
                     reference.data(), kWidth, kCells);
+            int carrier_channel_errors[kPacketBitsPerSymbol] = {};
+            for (int word = 0; word < kPacketWordsPerFrame; ++word) {
+                for (int symbol_index = 0; symbol_index < kPacketCodewordSymbols; ++symbol_index) {
+                    const int cell = packet_cell_position(
+                            kPacketDataStart + symbol_index * kPacketWordsPerFrame + word);
+                    const uint32_t difference = static_cast<uint32_t>(
+                            symbols[cell] ^ expected_symbols[cell]) & 63u;
+                    for (int channel = 0; channel < kPacketBitsPerSymbol; ++channel)
+                        if ((difference >> channel) & 1u) ++carrier_channel_errors[channel];
+                }
+            }
             int worst_byte_errors = 0;
             int worst_word = -1;
             for (int word = 0; word < kPacketWordsPerFrame; ++word) {
@@ -198,6 +209,10 @@ int main(int argc, char** argv) {
             } catch (const std::exception& error) {
                 std::fprintf(stderr, "frame %d packet decode failed: %s; worst RS word %d has %d/255 byte errors (limit 32)\\n",
                         sequence, error.what(), worst_word, worst_byte_errors);
+                std::fprintf(stderr, "carrier bit errors by frequency channel: %d %d %d %d %d %d\\n",
+                        carrier_channel_errors[0], carrier_channel_errors[1],
+                        carrier_channel_errors[2], carrier_channel_errors[3],
+                        carrier_channel_errors[4], carrier_channel_errors[5]);
                 return 1;
             }
         }
