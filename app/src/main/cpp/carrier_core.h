@@ -8,17 +8,18 @@
 namespace bin2vid {
 constexpr int kWidth = 1920;
 constexpr int kHeight = 1080;
-constexpr int kGridWidth = 192;
-constexpr int kGridHeight = 108;
-constexpr int kTile = 10;
+constexpr int kGridWidth = 160;
+constexpr int kGridHeight = 90;
+constexpr int kTile = 12;
+constexpr int kBitsPerCell = 6;
 constexpr int kCells = kGridWidth * kGridHeight;
 constexpr float kAmplitude = 52.0f;
 
-inline const std::array<std::array<std::array<float, kTile>, kTile>, 4>& basis() {
+inline const std::array<std::array<std::array<float, kTile>, kTile>, kBitsPerCell>& basis() {
     static const auto value = [] {
-        std::array<std::array<std::array<float, kTile>, kTile>, 4> result{};
-        constexpr int carriers[4][2] = {{1, 1}, {1, 2}, {2, 1}, {2, 2}};
-        for (int k = 0; k < 4; ++k) {
+        std::array<std::array<std::array<float, kTile>, kTile>, kBitsPerCell> result{};
+        constexpr int carriers[kBitsPerCell][2] = {{2, 2}, {2, 4}, {4, 2}, {4, 4}, {2, 6}, {6, 2}};
+        for (int k = 0; k < kBitsPerCell; ++k) {
             double norm = 0.0;
             for (int y = 0; y < kTile; ++y) {
                 for (int x = 0; x < kTile; ++x) {
@@ -51,11 +52,11 @@ inline void write_luma(uint8_t* output, int row_stride, int pixel_stride,
     for (int ty = 0; ty < kGridHeight; ++ty) {
         for (int tx = 0; tx < kGridWidth; ++tx) {
             const int cell = ty * kGridWidth + tx;
-            const uint32_t symbol = static_cast<uint32_t>(symbols[cell]) & 15u;
+            const uint32_t symbol = static_cast<uint32_t>(symbols[cell]) & ((1u << kBitsPerCell) - 1u);
             const int ox = tx * kTile;
             const int oy = ty * kTile;
-            float target[4];
-            for (int k = 0; k < 4; ++k)
+            float target[kBitsPerCell];
+            for (int k = 0; k < kBitsPerCell; ++k)
                 target[k] = (symbol & (1u << k)) ? kAmplitude : -kAmplitude;
             for (int row = 0; row < kTile; ++row) {
                 const int py = oy + row;
@@ -66,7 +67,7 @@ inline void write_luma(uint8_t* output, int row_stride, int pixel_stride,
                     // The decoder correlates (observed - reference), so encode
                     // the signed carrier delta directly rather than forcing the
                     // absolute image coefficient to a target value.
-                    for (int k = 0; k < 4; ++k)
+                    for (int k = 0; k < kBitsPerCell; ++k)
                         v += target[k] * b[k][row][col];
                     dst[col * pixel_stride] =
                             clamp_byte(static_cast<int>(std::lround(v)));
@@ -85,18 +86,18 @@ inline std::array<int32_t, kCells> sample_luma(
     for (int cell = 0; cell < cell_limit; ++cell) {
         const int ox = (cell % kGridWidth) * kTile;
         const int oy = (cell / kGridWidth) * kTile;
-        float corr[4] = {0, 0, 0, 0};
+        float corr[kBitsPerCell] = {};
         for (int row = 0; row < kTile; ++row) {
             const uint8_t* actual = observed + (oy + row) * observed_stride + ox;
             const uint8_t* expected = reference + (oy + row) * reference_stride + ox;
             for (int col = 0; col < kTile; ++col) {
                 const float delta = static_cast<float>(actual[col]) - expected[col];
-                for (int k = 0; k < 4; ++k)
+                for (int k = 0; k < kBitsPerCell; ++k)
                     corr[k] += delta * b[k][row][col];
             }
         }
         int symbol = 0;
-        for (int k = 0; k < 4; ++k)
+        for (int k = 0; k < kBitsPerCell; ++k)
             if (corr[k] > 0.0f) symbol |= 1 << k;
         decoded[cell] = symbol;
     }
@@ -147,12 +148,12 @@ inline std::array<int32_t, kCells> sample_luma_blind(
                 const float dx = col - center;
                 const float residual = actual[col] - mean
                         - slope_x * dx - slope_y * dy;
-                for (int k = 0; k < 4; ++k)
+                for (int k = 0; k < kBitsPerCell; ++k)
                     corr[k] += residual * b[k][row][col];
             }
         }
         int symbol = 0;
-        for (int k = 0; k < 4; ++k)
+        for (int k = 0; k < kBitsPerCell; ++k)
             if (corr[k] > 0.0f) symbol |= 1 << k;
         decoded[cell] = symbol;
     }

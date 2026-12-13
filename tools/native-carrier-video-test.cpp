@@ -55,7 +55,7 @@ int main(int argc, char** argv) {
         std::array<int32_t, kCells> symbols{};
         if (encode) {
             for (int i = 0; i < kCells; ++i)
-                symbols[i] = static_cast<int32_t>((next_random(state) >> 8) & 15u);
+                symbols[i] = static_cast<int32_t>((next_random(state) >> 8) & 63u);
             std::copy(base_y.begin(), base_y.end(), frame.begin());
             std::copy(base_u.begin(), base_u.end(), frame.begin() + static_cast<long>(y_size));
             std::copy(base_v.begin(), base_v.end(),

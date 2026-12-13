@@ -124,12 +124,20 @@ int main(int argc, char** argv) {
             for (int word = 0; word < kPacketWordsPerFrame; ++word) {
                 int byte_errors = 0;
                 for (int n = 0; n < kPacketCodewordBytes; ++n) {
-                    const int high = packet_cell_position(
-                            kPacketDataStart + (2 * n) * kPacketWordsPerFrame + word);
-                    const int low = packet_cell_position(
-                            kPacketDataStart + (2 * n + 1) * kPacketWordsPerFrame + word);
-                    if (symbols[high] != expected_symbols[high]
-                            || symbols[low] != expected_symbols[low]) ++byte_errors;
+                    uint8_t actual_byte = 0;
+                    uint8_t expected_byte = 0;
+                    for (int bit = 0; bit < 8; ++bit) {
+                        const int bit_index = n * 8 + bit;
+                        const int symbol_index = bit_index / kPacketBitsPerSymbol;
+                        const int symbol_bit = 5 - bit_index % kPacketBitsPerSymbol;
+                        const int cell = packet_cell_position(
+                                kPacketDataStart + symbol_index * kPacketWordsPerFrame + word);
+                        actual_byte = static_cast<uint8_t>((actual_byte << 1)
+                                | ((symbols[cell] >> symbol_bit) & 1));
+                        expected_byte = static_cast<uint8_t>((expected_byte << 1)
+                                | ((expected_symbols[cell] >> symbol_bit) & 1));
+                    }
+                    if (actual_byte != expected_byte) ++byte_errors;
                 }
                 if (byte_errors > worst_byte_errors) {
                     worst_byte_errors = byte_errors;

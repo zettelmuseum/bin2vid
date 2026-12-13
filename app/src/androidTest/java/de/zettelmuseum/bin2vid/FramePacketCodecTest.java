@@ -48,10 +48,13 @@ public class FramePacketCodecTest {
             }
             referenceEncoder.encode(reference, FramePacketCodec.PARITY_BYTES);
             for (int nibble = 0; nibble < FramePacketCodec.CODEWORD_SYMBOLS; nibble++) {
+                int expected = 0;
+                for (int bit = 0; bit < FramePacketCodec.SYMBOL_BITS; bit++) {
+                    int bitIndex = nibble * FramePacketCodec.SYMBOL_BITS + bit;
+                    expected <<= 1;
+                    expected |= (reference[bitIndex / 8] >>> (7 - bitIndex % 8)) & 1;
+                }
                 int symbol = symbols[FramePacketCodec.codewordCellPosition(word, nibble)];
-                int expected = (nibble & 1) == 0
-                        ? ((reference[nibble / 2] >>> 4) & 0x0F)
-                        : (reference[nibble / 2] & 0x0F);
                 assertEquals(expected, symbol);
             }
         }
@@ -66,8 +69,11 @@ public class FramePacketCodecTest {
 
         for (int word = 0; word < FramePacketCodec.WORDS_PER_FRAME; word++) {
             for (int error = 0; error < 32; error++) {
-                int cell = FramePacketCodec.codewordCellPosition(word, error * 2);
-                symbols[cell] = (symbols[cell] + 5) & 0x0F;
+                int bitIndex = error * 8;
+                int symbolIndex = bitIndex / FramePacketCodec.SYMBOL_BITS;
+                int symbolBit = 5 - bitIndex % FramePacketCodec.SYMBOL_BITS;
+                int cell = FramePacketCodec.codewordCellPosition(word, symbolIndex);
+                symbols[cell] ^= 1 << symbolBit;
             }
         }
 
@@ -95,7 +101,7 @@ public class FramePacketCodecTest {
         for (int copy = 0; copy < 4; copy++) {
             for (int n = 0; n < FramePacketCodec.HEADER_SYMBOLS; n++) {
                 int cell = FramePacketCodec.headerCellPosition(copy, n);
-                symbols[cell] ^= 0x0F;
+                symbols[cell] ^= 0x3F;
             }
         }
 

@@ -9,9 +9,10 @@
 #include <vector>
 
 namespace bin2vid {
-constexpr int kPacketCells = 192 * 108;
+constexpr int kPacketCells = 160 * 90;
 constexpr int kPacketHeaderBytes = 113;
-constexpr int kPacketHeaderSymbols = kPacketHeaderBytes * 2;
+constexpr int kPacketBitsPerSymbol = 6;
+constexpr int kPacketHeaderSymbols = (kPacketHeaderBytes * 8 + kPacketBitsPerSymbol - 1) / kPacketBitsPerSymbol;
 constexpr int kPacketHeaderCopies = 9;
 constexpr int kPacketPilotCells = 64;
 constexpr int kPacketDataStart = kPacketPilotCells + kPacketHeaderSymbols * kPacketHeaderCopies;
@@ -19,7 +20,7 @@ constexpr int kPacketDataBytesPerWord = 191;
 constexpr int kPacketParityBytes = 64;
 constexpr int kPacketCodewordBytes = 255;
 constexpr int kPacketWordsPerFrame = 35;
-constexpr int kPacketCodewordSymbols = kPacketCodewordBytes * 2;
+constexpr int kPacketCodewordSymbols = kPacketCodewordBytes * 8 / kPacketBitsPerSymbol;
 constexpr int kPacketPayloadBytes = kPacketDataBytesPerWord * kPacketWordsPerFrame;
 constexpr int kPacketMaxQuoteBytes = 72;
 static_assert(kPacketDataStart + kPacketWordsPerFrame * kPacketCodewordSymbols <= kPacketCells,
@@ -60,7 +61,7 @@ inline uint32_t packet_get_u32(const uint8_t* p) {
     return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3];
 }
 inline uint32_t packet_pilot_symbol(uint32_t index) {
-    return ((index * 1103515245u + 12345u) >> 28) & 15u;
+    return ((index * 1103515245u + 12345u) >> 26) & 63u;
 }
 
 // One fixed, cross-language Fisher-Yates permutation spreads header and
@@ -124,8 +125,14 @@ inline std::array<int32_t, kPacketCells> encode_packet_frame(
                 static_cast<uint32_t>(i) + static_cast<uint32_t>(metadata.sequence)*17u));
     for (int copy=0;copy<kPacketHeaderCopies;++copy) {
         for (int n=0;n<kPacketHeaderBytes*2;++n) {
-            const int v=(n&1) ? (header[n/2]&15) : (header[n/2]>>4);
-            symbols[packet_cell_position(kPacketPilotCells+copy*kPacketHeaderSymbols+n)]=v;
+            int value = 0;
+            for (int bit = 0; bit < kPacketBitsPerSymbol; ++bit) {
+                const int bit_index = n * kPacketBitsPerSymbol + bit;
+                value <<= 1;
+                if (bit_index < kPacketHeaderBytes * 8)
+                    value |= (header[bit_index / 8] >> (7 - bit_index % 8)) & 1;
+            }
+            symbols[packet_cell_position(kPacketPilotCells+copy*kPacketHeaderSymbols+n)]=value;
         }
     }
     for (int word=0;word<kPacketWordsPerFrame;++word) {
@@ -134,26 +141,30 @@ inline std::array<int32_t, kPacketCells> encode_packet_frame(
         for (size_t i=0;i<data.size() && start+i<payload_length;++i)
             data[i]=chunk[start+i];
         const auto code=ReedSolomon256::encode(data,kPacketParityBytes);
-        for (int nibble=0;nibble<kPacketCodewordSymbols;++nibble) {
-            const uint8_t b=code[nibble/2];
-            symbols[packet_cell_position(kPacketDataStart+nibble*kPacketWordsPerFrame+word)]=
-                    (nibble&1) ? (b&15) : (b>>4);
+        for (int symbol=0;symbol<kPacketCodewordSymbols;++symbol) {
+            int value = 0;
+            for (int bit = 0; bit < kPacketBitsPerSymbol; ++bit) {
+                const int bit_index = symbol * kPacketBitsPerSymbol + bit;
+                value = (value << 1) | ((code[bit_index / 8] >> (7 - bit_index % 8)) & 1);
+            }
+            symbols[packet_cell_position(kPacketDataStart+symbol*kPacketWordsPerFrame+word)] = value;
         }
     }
     return symbols;
 }
 inline PacketHeader decode_packet_header(const std::array<int32_t,kPacketCells>& symbols) {
     std::array<uint8_t,kPacketHeaderBytes> h{};
-    for (int n=0;n<kPacketHeaderBytes*2;++n) {
-        int nibble=0;
-        for (int bit=0;bit<4;++bit) {
-            int ones=0;
-            for (int copy=0;copy<kPacketHeaderCopies;++copy)
-                ones+=(static_cast<uint32_t>(symbols[packet_cell_position(kPacketPilotCells+copy*kPacketHeaderSymbols+n)])>>bit)&1u;
-            if (ones>=kPacketHeaderCopies/2+1) nibble|=1<<bit;
+    for (int bit_index=0;bit_index<kPacketHeaderBytes*8;++bit_index) {
+        const int symbol_index = bit_index / kPacketBitsPerSymbol;
+        const int symbol_bit = 5 - (bit_index % kPacketBitsPerSymbol);
+        int ones = 0;
+        for (int copy=0;copy<kPacketHeaderCopies;++copy) {
+            const uint32_t value = static_cast<uint32_t>(
+                    symbols[packet_cell_position(kPacketPilotCells+copy*kPacketHeaderSymbols+symbol_index)]);
+            ones += (value >> symbol_bit) & 1u;
         }
-        if (n&1) h[n/2]|=static_cast<uint8_t>(nibble);
-        else h[n/2]=static_cast<uint8_t>(nibble<<4);
+        if (ones >= kPacketHeaderCopies / 2 + 1)
+            h[bit_index / 8] |= static_cast<uint8_t>(1u << (7 - bit_index % 8));
     }
     if (h[0]!='B'||h[1]!='2'||h[2]!='V'||h[3]!='2'||h[4]!=7)
         throw std::runtime_error("unsupported packet header");
@@ -181,9 +192,14 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
     std::vector<uint8_t> full(kPacketPayloadBytes,0);
     for (int word=0;word<kPacketWordsPerFrame;++word) {
         std::vector<uint8_t> code(kPacketCodewordBytes,0);
-        for (int n=0;n<kPacketCodewordSymbols;++n) {
-            const uint8_t v=static_cast<uint8_t>(symbols[packet_cell_position(kPacketDataStart+n*kPacketWordsPerFrame+word)])&15;
-            if (n&1) code[n/2]|=v; else code[n/2]=static_cast<uint8_t>(v<<4);
+        for (int symbol=0;symbol<kPacketCodewordSymbols;++symbol) {
+            const uint8_t value = static_cast<uint8_t>(
+                    symbols[packet_cell_position(kPacketDataStart+symbol*kPacketWordsPerFrame+word)]) & 63u;
+            for (int bit=0;bit<kPacketBitsPerSymbol;++bit) {
+                const int bit_index = symbol * kPacketBitsPerSymbol + bit;
+                const uint8_t decoded_bit = static_cast<uint8_t>((value >> (5-bit)) & 1u);
+                code[bit_index / 8] |= static_cast<uint8_t>(decoded_bit << (7 - bit_index % 8));
+            }
         }
         ReedSolomon256::decode(code,kPacketParityBytes);
         std::copy_n(code.begin(),kPacketDataBytesPerWord,full.begin()+word*kPacketDataBytesPerWord);

@@ -6,11 +6,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.zip.CRC32;
 
 public final class FramePacketCodec {
-    public static final int GRID_WIDTH = 192;
-    public static final int GRID_HEIGHT = 108;
+    public static final int GRID_WIDTH = 160;
+    public static final int GRID_HEIGHT = 90;
     public static final int CELL_COUNT = GRID_WIDTH * GRID_HEIGHT;
     public static final int HEADER_BYTES = 113;
-    public static final int HEADER_SYMBOLS = HEADER_BYTES * 2;
+    public static final int SYMBOL_BITS = 6;
+    public static final int HEADER_SYMBOLS = (HEADER_BYTES * 8 + SYMBOL_BITS - 1) / SYMBOL_BITS;
     public static final int HEADER_REPETITIONS = 9;
     public static final int PILOT_CELLS = 64;
     public static final int DATA_START =
@@ -19,13 +20,13 @@ public final class FramePacketCodec {
     public static final int PARITY_BYTES = 64;
     public static final int CODEWORD_BYTES = DATA_BYTES_PER_WORD + PARITY_BYTES;
     public static final int WORDS_PER_FRAME = 35;
-    public static final int CODEWORD_SYMBOLS = CODEWORD_BYTES * 2;
+    public static final int CODEWORD_SYMBOLS = CODEWORD_BYTES * 8 / SYMBOL_BITS;
     public static final int PAYLOAD_BYTES_PER_FRAME = DATA_BYTES_PER_WORD * WORDS_PER_FRAME;
     public static final int UNIQUE_FRAME_COPIES = 1;
     public static final int VIDEO_WIDTH = 1920;
     public static final int VIDEO_HEIGHT = 1080;
     public static final int FRAME_RATE = 24;
-    public static final int TILE_SIZE = 10;
+    public static final int TILE_SIZE = 12;
     public static final int GRID_TOP = 0;
     public static final int MAX_QUOTE_BYTES = 72;
     public static final int BOOTSTRAP_CELLS = CELL_COUNT;
@@ -121,21 +122,18 @@ public final class FramePacketCodec {
     }
 
     private static byte[] decodeHeaderBytes(int[] symbols, int headerBytes) {
-        int headerSymbols = headerBytes * 2;
         byte[] header = new byte[headerBytes];
-        for (int nibble = 0; nibble < headerBytes * 2; nibble++) {
-            int majority = 0;
-            for (int bit = 0; bit < 4; bit++) {
-                int ones = 0;
-                for (int copy = 0; copy < HEADER_REPETITIONS; copy++) {
-                    int index = cellPosition(PILOT_CELLS + copy * headerSymbols + nibble);
-                    ones += (symbols[index] >>> bit) & 1;
-                }
-                if (ones >= HEADER_REPETITIONS / 2 + 1) majority |= 1 << bit;
+        for (int bitIndex = 0; bitIndex < headerBytes * 8; bitIndex++) {
+            int symbolIndex = bitIndex / SYMBOL_BITS;
+            int symbolBit = 5 - (bitIndex % SYMBOL_BITS);
+            int ones = 0;
+            for (int copy = 0; copy < HEADER_REPETITIONS; copy++) {
+                int index = cellPosition(PILOT_CELLS + copy * HEADER_SYMBOLS + symbolIndex);
+                ones += (symbols[index] >>> symbolBit) & 1;
             }
-            int byteIndex = nibble / 2;
-            if ((nibble & 1) == 0) header[byteIndex] = (byte) (majority << 4);
-            else header[byteIndex] |= (byte) majority;
+            if (ones >= HEADER_REPETITIONS / 2 + 1) {
+                header[bitIndex / 8] |= (byte) (1 << (7 - bitIndex % 8));
+            }
         }
         return header;
     }
@@ -195,7 +193,7 @@ public final class FramePacketCodec {
 
     public static int pilotSymbol(int index) {
         int value = index * 1103515245 + 12345;
-        return (value >>> 28) & 0x0F;
+        return (value >>> 26) & 0x3F;
     }
 
     private static byte[] readFirstCopy(int[] symbols, int byteCount) {
