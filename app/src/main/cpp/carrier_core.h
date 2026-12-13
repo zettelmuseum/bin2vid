@@ -13,7 +13,7 @@ constexpr int kGridHeight = 90;
 constexpr int kTile = 12;
 constexpr int kBitsPerCell = 6;
 constexpr int kCells = kGridWidth * kGridHeight;
-constexpr float kAmplitude = 52.0f;
+constexpr float kAmplitude[kBitsPerCell] = {48.0f, 48.0f, 48.0f, 55.0f, 53.0f, 62.0f};
 
 inline const std::array<std::array<std::array<float, kTile>, kTile>, kBitsPerCell>& basis() {
     static const auto value = [] {
@@ -57,7 +57,7 @@ inline void write_luma(uint8_t* output, int row_stride, int pixel_stride,
             const int oy = ty * kTile;
             float target[kBitsPerCell];
             for (int k = 0; k < kBitsPerCell; ++k)
-                target[k] = (symbol & (1u << k)) ? kAmplitude : -kAmplitude;
+                target[k] = (symbol & (1u << k)) ? kAmplitude[k] : -kAmplitude[k];
             for (int row = 0; row < kTile; ++row) {
                 const int py = oy + row;
                 const uint8_t* src = reference + py * kWidth + ox;
