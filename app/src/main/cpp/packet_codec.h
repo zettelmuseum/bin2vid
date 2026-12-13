@@ -139,6 +139,9 @@ inline std::array<int32_t, kPacketCells> encode_packet_frame(
         for (size_t i=0;i<data.size() && start+i<payload_length;++i)
             data[i]=chunk[start+i];
         const auto code=ReedSolomon256::encode(data,kPacketParityBytes);
+        for (int symbol = 0; symbol < kPacketCodewordSymbols; ++symbol)
+            symbols[packet_cell_position(
+                    kPacketDataStart + symbol * kPacketWordsPerFrame + word)] = 0;
         for (int bit_index = 0; bit_index < kPacketCodewordBytes * 8; ++bit_index) {
             const int symbol = bit_index % kPacketCodewordSymbols;
             const int channel = bit_index / kPacketCodewordSymbols;
