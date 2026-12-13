@@ -404,6 +404,29 @@ Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSampleGray(
 }
 
 extern "C" JNIEXPORT jintArray JNICALL
+Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSampleBootstrapGray(
+        JNIEnv* env, jclass, jbyteArray gray_array) {
+    constexpr int pixel_count = kWidth * kHeight;
+    if (gray_array == nullptr || env->GetArrayLength(gray_array) != pixel_count) {
+        throw_io(env, "Ungültige Graustufen-Dimensionen für den Bootstrap-Decoder.");
+        return nullptr;
+    }
+    jbyte* gray = env->GetByteArrayElements(gray_array, nullptr);
+    if (gray == nullptr) {
+        throw_io(env, "Nicht genügend Speicher für den Bootstrap-Decoder.");
+        return nullptr;
+    }
+    const auto decoded = bin2vid::sample_luma_blind(
+            reinterpret_cast<const uint8_t*>(gray), kWidth, kCells);
+    env->ReleaseByteArrayElements(gray_array, gray, JNI_ABORT);
+    jintArray result = env->NewIntArray(kCells);
+    if (result == nullptr) return nullptr;
+    env->SetIntArrayRegion(result, 0, kCells,
+            reinterpret_cast<const jint*>(decoded.data()));
+    return result;
+}
+
+extern "C" JNIEXPORT jintArray JNICALL
 Java_de_zettelmuseum_bin2vid_NativeFrameReader_nativeSampleRgb(
         JNIEnv* env, jclass, jbyteArray rgb_array,
         jintArray reference_array, jint cell_limit) {
