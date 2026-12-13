@@ -27,7 +27,7 @@ inline const std::array<std::array<std::array<float, kTile>, kTile>, kBitsPerCel
         // per-carrier amplitude, preventing pixel clipping in our deliberately
         // headroom-limited synthetic artwork.
         constexpr int carriers[kBitsPerCell][2] = {
-                {1, 1}, {1, 2}, {2, 1}, {1, 4}, {1, 3}, {3, 1}
+                {1, 1}, {1, 2}, {2, 1}, {2, 3}, {1, 3}, {3, 1}
         };
         auto reverse3 = [](int value) {
             return ((value & 1) << 2) | (value & 2) | ((value & 4) >> 2);
