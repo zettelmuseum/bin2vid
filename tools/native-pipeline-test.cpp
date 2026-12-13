@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -197,6 +198,44 @@ int main(int argc, char** argv) {
                     worst_word = word;
                 }
             }
+            int erased_actual_errors = 0;
+            int worst_error_erasure_rank = 0;
+            int erasure_rank[255];
+            std::vector<std::pair<float, int>> quality;
+            quality.reserve(kPacketCodewordBytes);
+            for (int byte_index = 0; byte_index < kPacketCodewordBytes; ++byte_index) {
+                float score = std::numeric_limits<float>::max();
+                for (int bit = 0; bit < 8; ++bit) {
+                    const int bit_index = byte_index * 8 + bit;
+                    const int symbol_index = bit_index / kPacketBitsPerSymbol;
+                    const int channel = 5 - (bit_index % kPacketBitsPerSymbol);
+                    const int cell = packet_cell_position(
+                            kPacketDataStart + symbol_index * kPacketWordsPerFrame + worst_word);
+                    score = std::min(score, confidence[cell * kPacketBitsPerSymbol + channel]);
+                }
+                quality.emplace_back(score, byte_index);
+            }
+            std::sort(quality.begin(), quality.end(),
+                    [](const auto& a, const auto& b) { return a.first < b.first; });
+            for (int rank = 0; rank < kPacketCodewordBytes; ++rank)
+                erasure_rank[quality[rank].second] = rank + 1;
+            for (int n = 0; n < kPacketCodewordBytes; ++n) {
+                uint8_t actual_byte = 0, expected_byte = 0;
+                for (int bit = 0; bit < 8; ++bit) {
+                    const int bit_index = n * 8 + bit;
+                    const int symbol_index = bit_index / kPacketBitsPerSymbol;
+                    const int channel = 5 - bit_index % kPacketBitsPerSymbol;
+                    const int cell = packet_cell_position(
+                            kPacketDataStart + symbol_index * kPacketWordsPerFrame + worst_word);
+                    actual_byte = static_cast<uint8_t>((actual_byte << 1)
+                            | ((symbols[cell] >> channel) & 1));
+                    expected_byte = static_cast<uint8_t>((expected_symbols[cell] >> channel) & 1);
+                }
+                if (actual_byte != expected_byte) {
+                    if (erasure_rank[n] <= kPacketErasureBytesPerWord) ++erased_actual_errors;
+                    worst_error_erasure_rank = std::max(worst_error_erasure_rank, erasure_rank[n]);
+                }
+            }
             try {
                 const auto packet = decode_packet_frame(symbols, confidence.data());
                 if (packet.header.sequence != sequence
@@ -214,6 +253,9 @@ int main(int argc, char** argv) {
                         carrier_channel_errors[0], carrier_channel_errors[1],
                         carrier_channel_errors[2], carrier_channel_errors[3],
                         carrier_channel_errors[4], carrier_channel_errors[5]);
+                std::fprintf(stderr, "confidence erasures captured %d/%d actual byte errors; worst error rank %d (erasure limit %d)\\n",
+                        erased_actual_errors, worst_byte_errors, worst_error_erasure_rank,
+                        kPacketErasureBytesPerWord);
                 return 1;
             }
         }
