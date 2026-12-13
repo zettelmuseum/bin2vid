@@ -177,6 +177,14 @@ public final class FramePacketCodec {
         return new DecodedFrame(header, payload);
     }
 
+    public static int headerCellPosition(int copy, int symbolIndex) {
+        if (copy < 0 || copy >= HEADER_REPETITIONS
+                || symbolIndex < 0 || symbolIndex >= HEADER_SYMBOLS) {
+            throw new IllegalArgumentException("Header position out of range");
+        }
+        return cellPosition(PILOT_CELLS + copy * HEADER_SYMBOLS + symbolIndex);
+    }
+
     public static int codewordCellPosition(int word, int nibbleIndex) {
         if (word < 0 || word >= WORDS_PER_FRAME
                 || nibbleIndex < 0 || nibbleIndex >= CODEWORD_SYMBOLS) {
