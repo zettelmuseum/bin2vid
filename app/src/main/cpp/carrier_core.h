@@ -13,7 +13,7 @@ constexpr int kGridHeight = 90;
 constexpr int kTile = 12;
 constexpr int kBitsPerCell = 6;
 constexpr int kCells = kGridWidth * kGridHeight;
-constexpr float kAmplitude[kBitsPerCell] = {48.0f, 48.0f, 48.0f, 55.0f, 53.0f, 62.0f};
+constexpr float kAmplitude[kBitsPerCell] = {54.0f, 54.0f, 54.0f, 62.0f, 60.0f, 70.0f};
 
 inline const std::array<std::array<std::array<float, kTile>, kTile>, kBitsPerCell>& basis() {
     static const auto value = [] {
