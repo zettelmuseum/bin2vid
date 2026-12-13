@@ -12,7 +12,7 @@ public final class FramePacketCodec {
     public static final int HEADER_BYTES = 113;
     public static final int SYMBOL_BITS = 6;
     public static final int HEADER_SYMBOLS = (HEADER_BYTES * 8 + SYMBOL_BITS - 1) / SYMBOL_BITS;
-    public static final int HEADER_REPETITIONS = 9;
+    public static final int HEADER_REPETITIONS = 13;
     public static final int PILOT_CELLS = 64;
     public static final int DATA_START =
             PILOT_CELLS + HEADER_SYMBOLS * HEADER_REPETITIONS;

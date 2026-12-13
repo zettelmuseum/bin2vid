@@ -91,23 +91,6 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr, "decoded video is missing frame %d\n", sequence);
                 return 2;
             }
-            const auto bootstrap_symbols = sample_luma_blind(
-                    decoded_y.data(), kWidth, kCells);
-            try {
-                const auto bootstrap_header = decode_packet_header(bootstrap_symbols);
-                if (bootstrap_header.sequence != sequence
-                        || bootstrap_header.visual_seed != visual_seed
-                        || bootstrap_header.quote != quote) {
-                    std::fprintf(stderr, "bootstrap metadata mismatch in frame %d\\n", sequence);
-                    return 1;
-                }
-            } catch (const std::exception& error) {
-                std::fprintf(stderr, "frame %d blind bootstrap failed: %s\\n",
-                        sequence, error.what());
-                return 1;
-            }
-            const auto symbols = sample_luma(decoded_y.data(), kWidth,
-                    reference.data(), kWidth, kCells);
             PacketHeader expected_header;
             expected_header.sequence = sequence;
             expected_header.total_frames = kFrames;
@@ -119,6 +102,51 @@ int main(int argc, char** argv) {
             const size_t expected_offset = static_cast<size_t>(sequence) * kPacketPayloadBytes;
             const auto expected_symbols = encode_packet_frame(expected_header, source,
                     expected_offset, kPacketPayloadBytes);
+            const auto bootstrap_symbols = sample_luma_blind(
+                    decoded_y.data(), kWidth, kCells);
+            int damaged_header_symbols = 0;
+            for (int copy = 0; copy < kPacketHeaderCopies; ++copy) {
+                for (int n = 0; n < kPacketHeaderSymbols; ++n) {
+                    const int cell = packet_cell_position(
+                            kPacketPilotCells + copy * kPacketHeaderSymbols + n);
+                    if (bootstrap_symbols[cell] != expected_symbols[cell])
+                        ++damaged_header_symbols;
+                }
+            }
+            int wrong_header_votes = 0;
+            for (int bit_index = 0; bit_index < kPacketHeaderBytes * 8; ++bit_index) {
+                const int symbol_index = bit_index / kPacketBitsPerSymbol;
+                const int symbol_bit = 5 - bit_index % kPacketBitsPerSymbol;
+                int ones = 0;
+                for (int copy = 0; copy < kPacketHeaderCopies; ++copy) {
+                    const int cell = packet_cell_position(
+                            kPacketPilotCells + copy * kPacketHeaderSymbols + symbol_index);
+                    ones += (bootstrap_symbols[cell] >> symbol_bit) & 1;
+                }
+                const int expected_cell = packet_cell_position(
+                        kPacketPilotCells + symbol_index);
+                const int expected_bit = (expected_symbols[expected_cell] >> symbol_bit) & 1;
+                const int majority_bit = ones >= kPacketHeaderCopies / 2 + 1 ? 1 : 0;
+                if (majority_bit != expected_bit) ++wrong_header_votes;
+            }
+            try {
+                const auto bootstrap_header = decode_packet_header(bootstrap_symbols);
+                if (bootstrap_header.sequence != sequence
+                        || bootstrap_header.visual_seed != visual_seed
+                        || bootstrap_header.quote != quote) {
+                    std::fprintf(stderr, "bootstrap metadata mismatch in frame %d\\n", sequence);
+                    return 1;
+                }
+            } catch (const std::exception& error) {
+                std::fprintf(stderr,
+                        "frame %d blind bootstrap failed: %s; damaged header symbols %d/%d, wrong majority bits %d/%d\\n",
+                        sequence, error.what(), damaged_header_symbols,
+                        kPacketHeaderCopies * kPacketHeaderSymbols,
+                        wrong_header_votes, kPacketHeaderBytes * 8);
+                return 1;
+            }
+            const auto symbols = sample_luma(decoded_y.data(), kWidth,
+                    reference.data(), kWidth, kCells);
             int worst_byte_errors = 0;
             int worst_word = -1;
             for (int word = 0; word < kPacketWordsPerFrame; ++word) {

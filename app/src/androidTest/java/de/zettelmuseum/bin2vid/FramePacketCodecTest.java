@@ -94,11 +94,11 @@ public class FramePacketCodecTest {
     }
 
     @Test
-    public void testHeaderRecoversOneDamagedCopy() throws Exception {
+    public void testHeaderRecoversSixDamagedCopies() throws Exception {
         byte[] source = new byte[] { 11, 22, 33, 44, 55 };
         int[] symbols = FramePacketCodec.encodeFrame(0, 1, source.length, source.length,
                 false, crc(source), source, 0, source.length);
-        for (int copy = 0; copy < 4; copy++) {
+        for (int copy = 0; copy < 6; copy++) {
             for (int n = 0; n < FramePacketCodec.HEADER_SYMBOLS; n++) {
                 int cell = FramePacketCodec.headerCellPosition(copy, n);
                 symbols[cell] ^= 0x3F;
