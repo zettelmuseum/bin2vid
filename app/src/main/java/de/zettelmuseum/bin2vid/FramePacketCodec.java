@@ -12,14 +12,14 @@ public final class FramePacketCodec {
     public static final int HEADER_BYTES = 113;
     public static final int SYMBOL_BITS = 6;
     public static final int HEADER_SYMBOLS = (HEADER_BYTES * 8 + SYMBOL_BITS - 1) / SYMBOL_BITS;
-    public static final int HEADER_REPETITIONS = 13;
+    public static final int HEADER_REPETITIONS = 17;
     public static final int PILOT_CELLS = 64;
     public static final int DATA_START =
             PILOT_CELLS + HEADER_SYMBOLS * HEADER_REPETITIONS;
     public static final int DATA_BYTES_PER_WORD = 191;
     public static final int PARITY_BYTES = 64;
     public static final int CODEWORD_BYTES = DATA_BYTES_PER_WORD + PARITY_BYTES;
-    public static final int WORDS_PER_FRAME = 35;
+    public static final int WORDS_PER_FRAME = 34;
     public static final int CODEWORD_SYMBOLS = CODEWORD_BYTES * 8 / SYMBOL_BITS;
     public static final int PAYLOAD_BYTES_PER_FRAME = DATA_BYTES_PER_WORD * WORDS_PER_FRAME;
     public static final int UNIQUE_FRAME_COPIES = 1;

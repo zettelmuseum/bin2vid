@@ -31,7 +31,7 @@ int main() {
                     ^= 1 << symbol_bit;
         }
     }
-    for(int copy=0;copy<6;++copy)
+    for(int copy=0;copy<8;++copy)
         for(int n=0;n<kPacketHeaderSymbols;++n)
             symbols[packet_cell_position(kPacketPilotCells+copy*kPacketHeaderSymbols+n)]^=63;
     decoded=decode_packet_frame(symbols);
