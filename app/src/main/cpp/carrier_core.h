@@ -80,7 +80,8 @@ inline void write_luma(uint8_t* output, int row_stride, int pixel_stride,
 // Shared production carrier sampler over luma planes.
 inline std::array<int32_t, kCells> sample_luma(
         const uint8_t* observed, int observed_stride,
-        const uint8_t* reference, int reference_stride, int cell_limit) {
+        const uint8_t* reference, int reference_stride, int cell_limit,
+        float* confidence = nullptr) {
     std::array<int32_t, kCells> decoded{};
     const auto& b = basis();
     for (int cell = 0; cell < cell_limit; ++cell) {
@@ -97,8 +98,11 @@ inline std::array<int32_t, kCells> sample_luma(
             }
         }
         int symbol = 0;
-        for (int k = 0; k < kBitsPerCell; ++k)
+        for (int k = 0; k < kBitsPerCell; ++k) {
             if (corr[k] > 0.0f) symbol |= 1 << k;
+            if (confidence != nullptr)
+                confidence[cell * kBitsPerCell + k] = std::fabs(corr[k]);
+        }
         decoded[cell] = symbol;
     }
     return decoded;
