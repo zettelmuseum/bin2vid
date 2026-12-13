@@ -29,14 +29,14 @@ int main() {
             }
         }
     }
-    // Mixed errors/erasures at the exact 2e+s = 127 correction boundary.
+    // Mixed errors/erasures at the exact 2e+s = 175 correction boundary.
     for (int trial = 0; trial < 100; ++trial) {
-        std::vector<uint8_t> data(127);
+        std::vector<uint8_t> data(79);
         for (auto& value : data) {
             state ^= state << 13; state ^= state >> 17; state ^= state << 5;
             value = static_cast<uint8_t>(state >> 24);
         }
-        const auto codeword = ReedSolomon256::encode(data, 128);
+        const auto codeword = ReedSolomon256::encode(data, 176);
         std::vector<int> positions(255);
         std::iota(positions.begin(), positions.end(), 0);
         for (int i = 254; i > 0; --i) {
@@ -45,7 +45,7 @@ int main() {
         }
         std::vector<int> erasures(positions.begin(), positions.begin() + 61);
         auto damaged = codeword;
-        // All 61 flagged locations are damaged; 33 additional errors are unmarked.
+        // All 61 flagged locations are damaged; 57 additional errors are unmarked.
         for (int i = 0; i < 61; ++i) {
             state ^= state << 13; state ^= state >> 17; state ^= state << 5;
             damaged[positions[i]] ^= static_cast<uint8_t>((state % 255) + 1);
@@ -67,7 +67,7 @@ int main() {
             state ^= state << 13; state ^= state >> 17; state ^= state << 5;
             damaged[positions[i]] ^= static_cast<uint8_t>((state % 255) + 1);
         }
-        ReedSolomon256::decode_with_erasures(damaged, 128, erasures);
+        ReedSolomon256::decode_with_erasures(damaged, 176, erasures);
         if (damaged != codeword) {
             std::fprintf(stderr, "RS max erasure mismatch: trial %d\\n", trial);
             return 1;
