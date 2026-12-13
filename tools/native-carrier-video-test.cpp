@@ -96,9 +96,23 @@ int main(int argc, char** argv) {
         for (int channel = 0; channel < kBitsPerCell; ++channel)
             std::printf(" %lld", channel_errors[channel]);
         std::printf("\n");
-        // This is a raw-symbol diagnostic, not the packet acceptance test.
-        // Individual symbol errors are expected to be repaired by the RS layer;
-        // the end-to-end packet roundtrip below is the authoritative gate.
+        // Never report this H.264 carrier probe as successful if a carrier is
+        // effectively erased by compression.  A 2% per-channel ceiling leaves
+        // room for RS correction while catching a collapsed basis mode early.
+        constexpr double kMaxCarrierBitErrorRate = 0.02;
+        bool carrier_ok = true;
+        for (int channel = 0; channel < kBitsPerCell; ++channel) {
+            const double rate = static_cast<double>(channel_errors[channel]) / total;
+            if (rate > kMaxCarrierBitErrorRate) carrier_ok = false;
+        }
+        if (!carrier_ok) {
+            std::fprintf(stderr,
+                    "FAIL: at least one carrier channel exceeds the %.1f%% H.264 bit-error ceiling.\\n",
+                    100.0 * kMaxCarrierBitErrorRate);
+            return 1;
+        }
+        // Passing this probe is only a per-channel transport gate; the exact
+        // binary -> video -> binary packet roundtrip remains the final test.
         return 0;
     }
     std::printf("Generated %d native 720p YUV420 frames; payload rate %d bytes/s at 60 fps.\n",
