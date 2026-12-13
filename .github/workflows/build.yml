@@ -59,18 +59,22 @@ jobs:
           test "$(stat -c %s /tmp/bin2vid-carrier-decoded.y)" -eq "$((24 * 1920 * 1080))"
           /tmp/bin2vid-native-video-test verify /tmp/bin2vid-carrier-decoded.y /tmp/bin2vid-carrier-symbols.bin
 
-      - name: Stress native carrier with stronger platform-style recompression
+      - name: Stress native packet roundtrip with platform-style recompression
         run: |
           set -eux
-          # Reuse the exact native-artwork YUV420 frames and symbol reference.
-          ffmpeg -y -v error -f rawvideo -pixel_format yuv420p -video_size 1920x1080 -framerate 24 -i /tmp/bin2vid-carrier-input.yuv -vf 'scale=1280:720:flags=lanczos' -c:v libx264 -preset medium -b:v 4M -maxrate 4M -bufsize 8M -pix_fmt yuv420p -g 48 -an /tmp/bin2vid-carrier-h264-4m.mp4
-          ffmpeg -y -v error -i /tmp/bin2vid-carrier-h264-4m.mp4 -vf 'scale=1920:1080:flags=lanczos' -fps_mode passthrough -frames:v 24 -pix_fmt gray -f rawvideo /tmp/bin2vid-carrier-h264-4m.y
-          test "$(stat -c %s /tmp/bin2vid-carrier-h264-4m.y)" -eq "$((24 * 1920 * 1080))"
-          /tmp/bin2vid-native-video-test verify /tmp/bin2vid-carrier-h264-4m.y /tmp/bin2vid-carrier-symbols.bin
-          ffmpeg -y -v error -f rawvideo -pixel_format yuv420p -video_size 1920x1080 -framerate 24 -i /tmp/bin2vid-carrier-input.yuv -vf 'scale=1280:720:flags=lanczos' -c:v libvpx-vp9 -deadline good -cpu-used 6 -b:v 3M -g 48 -pix_fmt yuv420p -an /tmp/bin2vid-carrier-vp9-3m.webm
-          ffmpeg -y -v error -i /tmp/bin2vid-carrier-vp9-3m.webm -vf 'scale=1920:1080:flags=lanczos' -fps_mode passthrough -frames:v 24 -pix_fmt gray -f rawvideo /tmp/bin2vid-carrier-vp9-3m.y
-          test "$(stat -c %s /tmp/bin2vid-carrier-vp9-3m.y)" -eq "$((24 * 1920 * 1080))"
-          /tmp/bin2vid-native-video-test verify /tmp/bin2vid-carrier-vp9-3m.y /tmp/bin2vid-carrier-symbols.bin
+          # Test application bytes after Reed-Solomon correction, not a zero-error
+          # raw-symbol criterion. The latter is diagnostic only: FEC is designed
+          # to repair a bounded number of damaged bytes per codeword.
+          g++ -std=c++17 -O3 -Wall -Wextra -Werror tools/native-pipeline-test.cpp -o /tmp/bin2vid-native-pipeline-test
+          /tmp/bin2vid-native-pipeline-test encode /tmp/bin2vid-stress-input.y /tmp/bin2vid-stress-original.bin
+          ffmpeg -y -v error -f rawvideo -pixel_format yuv420p -video_size 1920x1080 -framerate 24 -i /tmp/bin2vid-stress-input.y -vf 'scale=1280:720:flags=lanczos' -c:v libx264 -preset medium -b:v 4M -maxrate 4M -bufsize 8M -pix_fmt yuv420p -g 48 -an /tmp/bin2vid-stress-h264-4m.mp4
+          ffmpeg -y -v error -i /tmp/bin2vid-stress-h264-4m.mp4 -vf 'scale=1920:1080:flags=lanczos' -fps_mode passthrough -frames:v 24 -pix_fmt gray -f rawvideo /tmp/bin2vid-stress-h264-4m.y
+          test "$(stat -c %s /tmp/bin2vid-stress-h264-4m.y)" -eq "$((24 * 1920 * 1080))"
+          /tmp/bin2vid-native-pipeline-test verify /tmp/bin2vid-stress-h264-4m.y /tmp/bin2vid-stress-original.bin
+          ffmpeg -y -v error -f rawvideo -pixel_format yuv420p -video_size 1920x1080 -framerate 24 -i /tmp/bin2vid-stress-input.y -vf 'scale=1280:720:flags=lanczos' -c:v libvpx-vp9 -deadline good -cpu-used 6 -b:v 3M -g 48 -pix_fmt yuv420p -an /tmp/bin2vid-stress-vp9-3m.webm
+          ffmpeg -y -v error -i /tmp/bin2vid-stress-vp9-3m.webm -vf 'scale=1920:1080:flags=lanczos' -fps_mode passthrough -frames:v 24 -pix_fmt gray -f rawvideo /tmp/bin2vid-stress-vp9-3m.y
+          test "$(stat -c %s /tmp/bin2vid-stress-vp9-3m.y)" -eq "$((24 * 1920 * 1080))"
+          /tmp/bin2vid-native-pipeline-test verify /tmp/bin2vid-stress-vp9-3m.y /tmp/bin2vid-stress-original.bin
 
       - name: Test full native binary-video-binary at 720p CRF 22
         run: |
