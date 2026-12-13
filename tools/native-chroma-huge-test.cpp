@@ -51,9 +51,9 @@ int main(int argc, char** argv) {
     if (argc >= 5) {
         char* end = nullptr;
         amplitude = std::strtof(argv[4], &end);
-        if (end == argv[4] || *end != '\\0' || !std::isfinite(amplitude)
+        if (end == argv[4] || *end != '\0' || !std::isfinite(amplitude)
                 || amplitude < 1.0f || amplitude > 80.0f) {
-            std::fprintf(stderr, "invalid amplitude\\n");
+            std::fprintf(stderr, "invalid amplitude\n");
             return 2;
         }
     }
@@ -61,8 +61,8 @@ int main(int argc, char** argv) {
     if (argc >= 6) {
         char* end = nullptr;
         const long value = std::strtol(argv[5], &end, 10);
-        if (end == argv[5] || *end != '\\0' || value < 1 || value > 8) {
-            std::fprintf(stderr, "repeat must be between 1 and 8\\n");
+        if (end == argv[5] || *end != '\0' || value < 1 || value > 8) {
+            std::fprintf(stderr, "repeat must be between 1 and 8\n");
             return 2;
         }
         repeat_frames = static_cast<int>(value);
@@ -71,8 +71,8 @@ int main(int argc, char** argv) {
     if (argc >= 7) {
         char* end = nullptr;
         const unsigned long value = std::strtoul(argv[6], &end, 10);
-        if (end == argv[6] || *end != '\\0' || value > 0xfffffffful) {
-            std::fprintf(stderr, "invalid seed\\n");
+        if (end == argv[6] || *end != '\0' || value > 0xfffffffful) {
+            std::fprintf(stderr, "invalid seed\n");
             return 2;
         }
         data_seed = static_cast<uint32_t>(value);
@@ -143,14 +143,14 @@ int main(int argc, char** argv) {
             if (!write_all(video, frame.data(), frame.size())
                     || !write_all(symbol_file, symbols.data(),
                             symbols.size() * sizeof(HugeChromaSymbol))) {
-                std::fprintf(stderr, "failed to write frame %d\\n", frame_index);
+                std::fprintf(stderr, "failed to write frame %d\n", frame_index);
                 return 2;
             }
         } else {
             if (!read_all(video, frame.data(), frame.size())
                     || !read_all(symbol_file, symbols.data(),
                             symbols.size() * sizeof(HugeChromaSymbol))) {
-                std::fprintf(stderr, "missing frame %d\\n", frame_index);
+                std::fprintf(stderr, "missing frame %d\n", frame_index);
                 return 2;
             }
             const auto decoded_u = sample_huge_chroma_plane(
@@ -179,10 +179,10 @@ int main(int argc, char** argv) {
                 * kHugeChromaCarriers * 2 * kFrames
                 / (8.0 * repeat_frames);
         std::printf("Encoded 16x16 chroma: repeat=%d seed=%u; %d carriers/plane, "
-                "%d cells/frame; gross %.0f byte/s.\\n",
+                "%d cells/frame; gross %.0f byte/s.\n",
                 repeat_frames, data_seed, kHugeChromaCarriers,
                 kHugeChromaCells, bytes_per_second);
-        std::printf("Chroma change: MAE %.4f, RMS %.4f, max %llu levels; boundary samples %llu.\\n",
+        std::printf("Chroma change: MAE %.4f, RMS %.4f, max %llu levels; boundary samples %llu.\n",
                 static_cast<double>(chroma_abs_delta) / chroma_samples,
                 std::sqrt(static_cast<double>(chroma_delta_squared) / chroma_samples),
                 static_cast<unsigned long long>(chroma_max_abs_delta),
@@ -192,13 +192,13 @@ int main(int argc, char** argv) {
 
     uint64_t total_errors = 0;
     for (uint64_t value : bit_errors) total_errors += value;
-    std::printf("16x16 chroma BER: %llu / %llu bits (%.4f%%).\\n",
+    std::printf("16x16 chroma BER: %llu / %llu bits (%.4f%%).\n",
             static_cast<unsigned long long>(total_errors),
             static_cast<unsigned long long>(bit_total),
             bit_total == 0 ? 0.0 : 100.0 * total_errors / bit_total);
     std::printf("Per-carrier bit errors U0..U63,V0..V63:");
     for (uint64_t value : bit_errors)
         std::printf(" %llu", static_cast<unsigned long long>(value));
-    std::printf("\\n");
+    std::printf("\n");
     return 0;
 }
