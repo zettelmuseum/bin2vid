@@ -15,8 +15,8 @@ constexpr int kPacketHeaderSymbols = kPacketHeaderBytes * 2;
 constexpr int kPacketHeaderCopies = 5;
 constexpr int kPacketPilotCells = 64;
 constexpr int kPacketDataStart = kPacketPilotCells + kPacketHeaderSymbols * kPacketHeaderCopies;
-constexpr int kPacketDataBytesPerWord = 207;
-constexpr int kPacketParityBytes = 48;
+constexpr int kPacketDataBytesPerWord = 191;
+constexpr int kPacketParityBytes = 64;
 constexpr int kPacketCodewordBytes = 255;
 constexpr int kPacketWordsPerFrame = 25;
 constexpr int kPacketCodewordSymbols = kPacketCodewordBytes * 2;
@@ -71,7 +71,7 @@ inline std::array<uint8_t, kPacketHeaderBytes> packet_make_header(
     if (m.quote.size() > kPacketMaxQuoteBytes)
         throw std::invalid_argument("quote exceeds 72 UTF-8 bytes");
     std::array<uint8_t, kPacketHeaderBytes> h{};
-    h[0]='B'; h[1]='2'; h[2]='V'; h[3]='2'; h[4]=5; h[5]=m.compressed ? 1 : 0;
+    h[0]='B'; h[1]='2'; h[2]='V'; h[3]='2'; h[4]=6; h[5]=m.compressed ? 1 : 0;
     packet_put_u32(h.data()+6, static_cast<uint32_t>(m.sequence));
     packet_put_u32(h.data()+10, static_cast<uint32_t>(m.total_frames));
     packet_put_u32(h.data()+14, static_cast<uint32_t>(m.original_length));
@@ -130,7 +130,7 @@ inline PacketHeader decode_packet_header(const std::array<int32_t,kPacketCells>&
         if (n&1) h[n/2]|=static_cast<uint8_t>(nibble);
         else h[n/2]=static_cast<uint8_t>(nibble<<4);
     }
-    if (h[0]!='B'||h[1]!='2'||h[2]!='V'||h[3]!='2'||h[4]!=5)
+    if (h[0]!='B'||h[1]!='2'||h[2]!='V'||h[3]!='2'||h[4]!=6)
         throw std::runtime_error("unsupported packet header");
     const uint32_t stored=packet_get_u32(h.data()+30);
     if (stored!=packet_header_crc(h)) throw std::runtime_error("packet header CRC mismatch");
