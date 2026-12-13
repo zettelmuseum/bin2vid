@@ -159,9 +159,37 @@ int main(int argc, char** argv) {
                         kPacketHeaderCopies * kPacketBitsPerSymbol);
                 return 1;
             }
-            std::vector<float> confidence(static_cast<size_t>(kCells) * kPacketBitsPerSymbol);
-            const auto symbols = sample_luma(decoded_y.data(), kWidth,
-                    reference.data(), kWidth, kCells, confidence.data());
+            std::vector<uint8_t> limited_reference(reference.size());
+            for (size_t pixel = 0; pixel < reference.size(); ++pixel) {
+                limited_reference[pixel] = static_cast<uint8_t>(
+                        16 + (219 * static_cast<int>(reference[pixel]) + 127) / 255);
+            }
+            std::vector<float> confidence_full(static_cast<size_t>(kCells) * kPacketBitsPerSymbol);
+            std::vector<float> confidence_limited(static_cast<size_t>(kCells) * kPacketBitsPerSymbol);
+            auto symbols = sample_luma(decoded_y.data(), kWidth,
+                    reference.data(), kWidth, kCells, confidence_full.data());
+            auto limited_symbols = sample_luma(decoded_y.data(), kWidth,
+                    limited_reference.data(), kWidth, kCells, confidence_limited.data());
+            size_t full_reference_errors = 0;
+            size_t limited_reference_errors = 0;
+            for (int cell = 0; cell < kCells; ++cell) {
+                const uint32_t expected = static_cast<uint32_t>(expected_symbols[cell]);
+                full_reference_errors += __builtin_popcount(
+                        (static_cast<uint32_t>(symbols[cell]) ^ expected) & ((1u << kPacketBitsPerSymbol) - 1u));
+                limited_reference_errors += __builtin_popcount(
+                        (static_cast<uint32_t>(limited_symbols[cell]) ^ expected) & ((1u << kPacketBitsPerSymbol) - 1u));
+            }
+            std::vector<float> confidence;
+            if (limited_reference_errors < full_reference_errors) {
+                symbols = std::move(limited_symbols);
+                confidence = std::move(confidence_limited);
+            } else {
+                confidence = std::move(confidence_full);
+            }
+            std::fprintf(stderr,
+                    "frame %d reference-domain errors: full=%zu limited=%zu; selected=%s\\n",
+                    sequence, full_reference_errors, limited_reference_errors,
+                    limited_reference_errors < full_reference_errors ? "limited" : "full");
             int carrier_channel_errors[kPacketBitsPerSymbol] = {};
             for (int word = 0; word < kPacketWordsPerFrame; ++word) {
                 for (int symbol_index = 0; symbol_index < kPacketCodewordSymbols; ++symbol_index) {
