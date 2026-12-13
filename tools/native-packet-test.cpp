@@ -25,9 +25,9 @@ int main() {
         for(int e=0;e<88;++e) {
             const int byte_index=(e*13+word*7)%kPacketCodewordBytes;
             const int bit_index = byte_index * 8;
-            const int symbol_index = bit_index % kPacketCodewordSymbols;
+            const int symbol_index = bit_index / kPacketBitsPerSymbol;
             const int symbol_bit = kPacketBitsPerSymbol - 1
-                    - bit_index / kPacketCodewordSymbols;
+                    - bit_index % kPacketBitsPerSymbol;
             symbols[packet_cell_position(kPacketDataStart+symbol_index*kPacketWordsPerFrame+word)]
                     ^= 1 << symbol_bit;
         }

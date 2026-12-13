@@ -143,8 +143,8 @@ inline std::array<int32_t, kPacketCells> encode_packet_frame(
             symbols[packet_cell_position(
                     kPacketDataStart + symbol * kPacketWordsPerFrame + word)] = 0;
         for (int bit_index = 0; bit_index < kPacketCodewordBytes * 8; ++bit_index) {
-            const int symbol = bit_index % kPacketCodewordSymbols;
-            const int channel = bit_index / kPacketCodewordSymbols;
+            const int symbol = bit_index / kPacketBitsPerSymbol;
+            const int channel = bit_index % kPacketBitsPerSymbol;
             const int cell = packet_cell_position(
                     kPacketDataStart + symbol * kPacketWordsPerFrame + word);
             if ((code[bit_index / 8] >> (7 - bit_index % 8)) & 1)
@@ -199,7 +199,7 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
                     kPacketDataStart+symbol*kPacketWordsPerFrame+word)])
                     & ((1u<<kPacketBitsPerSymbol)-1u);
             for (int channel=0; channel<kPacketBitsPerSymbol; ++channel) {
-                const int bit_index=channel*kPacketCodewordSymbols+symbol;
+                const int bit_index=symbol*kPacketBitsPerSymbol+channel;
                 if (bit_index<kPacketCodewordBytes*8) {
                     const uint8_t bit=static_cast<uint8_t>(
                             (value>>(kPacketBitsPerSymbol-1-channel))&1u);
@@ -237,9 +237,9 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
             float score=std::numeric_limits<float>::max();
             for (int bit=0; bit<8; ++bit) {
                 const int bit_index=byte*8+bit;
-                const int symbol_index=bit_index%kPacketCodewordSymbols;
+                const int symbol_index=bit_index/kPacketBitsPerSymbol;
                 const int channel=kPacketBitsPerSymbol-1-
-                        bit_index/kPacketCodewordSymbols;
+                        bit_index%kPacketBitsPerSymbol;
                 const int cell=packet_cell_position(kPacketDataStart+
                         symbol_index*kPacketWordsPerFrame+word);
                 score=std::min(score,confidence[cell*kPacketBitsPerSymbol+channel]/confidence_scale[static_cast<size_t>(channel)]);

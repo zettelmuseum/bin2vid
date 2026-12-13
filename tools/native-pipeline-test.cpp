@@ -210,8 +210,8 @@ int main(int argc, char** argv) {
                     uint8_t expected_byte = 0;
                     for (int bit = 0; bit < 8; ++bit) {
                         const int bit_index = n * 8 + bit;
-                        const int symbol_index = bit_index % kPacketCodewordSymbols;
-                        const int symbol_bit = kPacketBitsPerSymbol - 1 - bit_index / kPacketCodewordSymbols;
+                        const int symbol_index = bit_index / kPacketBitsPerSymbol;
+                        const int symbol_bit = kPacketBitsPerSymbol - 1 - bit_index % kPacketBitsPerSymbol;
                         const int cell = packet_cell_position(
                                 kPacketDataStart + symbol_index * kPacketWordsPerFrame + word);
                         actual_byte = static_cast<uint8_t>((actual_byte << 1)
@@ -235,8 +235,8 @@ int main(int argc, char** argv) {
                 float score = std::numeric_limits<float>::max();
                 for (int bit = 0; bit < 8; ++bit) {
                     const int bit_index = byte_index * 8 + bit;
-                    const int symbol_index = bit_index % kPacketCodewordSymbols;
-                    const int channel = kPacketBitsPerSymbol - 1 - (bit_index / kPacketCodewordSymbols);
+                    const int symbol_index = bit_index / kPacketBitsPerSymbol;
+                    const int channel = bit_index % kPacketBitsPerSymbol;
                     const int cell = packet_cell_position(
                             kPacketDataStart + symbol_index * kPacketWordsPerFrame + worst_word);
                     score = std::min(score, confidence[cell * kPacketBitsPerSymbol + channel]);
@@ -251,8 +251,8 @@ int main(int argc, char** argv) {
                 uint8_t actual_byte = 0, expected_byte = 0;
                 for (int bit = 0; bit < 8; ++bit) {
                     const int bit_index = n * 8 + bit;
-                    const int symbol_index = bit_index % kPacketCodewordSymbols;
-                    const int channel = kPacketBitsPerSymbol - 1 - bit_index / kPacketCodewordSymbols;
+                    const int symbol_index = bit_index / kPacketBitsPerSymbol;
+                    const int channel = bit_index % kPacketBitsPerSymbol;
                     const int cell = packet_cell_position(
                             kPacketDataStart + symbol_index * kPacketWordsPerFrame + worst_word);
                     actual_byte = static_cast<uint8_t>((actual_byte << 1)
