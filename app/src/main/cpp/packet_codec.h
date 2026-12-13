@@ -198,9 +198,15 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
                 code[bit_index / 8] |= static_cast<uint8_t>(decoded_bit << (7 - bit_index % 8));
             }
         }
-        if (confidence == nullptr) {
-            ReedSolomon256::decode(code,kPacketParityBytes);
-        } else {
+        bool corrected = false;
+        try {
+            ReedSolomon256::decode(code, kPacketParityBytes);
+            corrected = true;
+        } catch (const std::exception&) {
+            // Prefer the fast conventional decoder when it is sufficient.
+            // Confidence-ranked erasures are only needed for difficult frames.
+        }
+        if (!corrected && confidence != nullptr) {
             std::vector<std::pair<float, int>> quality;
             quality.reserve(kPacketCodewordBytes);
             for (int byte_index = 0; byte_index < kPacketCodewordBytes; ++byte_index) {
@@ -223,7 +229,10 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
             for (int i = 0; i < kPacketErasureBytesPerWord; ++i)
                 erasures.push_back(quality[i].second);
             ReedSolomon256::decode_with_erasures(code, kPacketParityBytes, erasures);
+            corrected = true;
         }
+        if (!corrected)
+            throw std::runtime_error("Reed-Solomon decode failed without confidence data");
         std::copy_n(code.begin(),kPacketDataBytesPerWord,full.begin()+word*kPacketDataBytesPerWord);
     }
     result.payload.assign(full.begin(),full.begin()+result.header.payload_length);
