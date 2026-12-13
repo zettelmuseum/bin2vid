@@ -8,13 +8,13 @@ int main() {
     using namespace bin2vid;
     uint32_t state = 0x9e3779b9u;
     for (int trial = 0; trial < 100; ++trial) {
-        std::vector<uint8_t> data(159);
+        std::vector<uint8_t> data(127);
         for (auto& value : data) {
             state ^= state << 13; state ^= state >> 17; state ^= state << 5;
             value = static_cast<uint8_t>(state >> 24);
         }
-        const auto codeword = ReedSolomon256::encode(data, 96);
-        for (int errors = 0; errors <= 48; ++errors) {
+        const auto codeword = ReedSolomon256::encode(data, 128);
+        for (int errors = 0; errors <= 64; ++errors) {
             auto damaged = codeword;
             for (int i = 0; i < errors; ++i) {
                 state ^= state << 13; state ^= state >> 17; state ^= state << 5;
@@ -22,21 +22,21 @@ int main() {
                 state ^= state << 13; state ^= state >> 17; state ^= state << 5;
                 damaged[position] ^= static_cast<uint8_t>((state % 255) + 1);
             }
-            ReedSolomon256::decode(damaged, 96);
+            ReedSolomon256::decode(damaged, 128);
             if (damaged != codeword) {
                 std::fprintf(stderr, "RS mismatch: trial %d, errors %d\n", trial, errors);
                 return 1;
             }
         }
     }
-    // Mixed errors/erasures at the exact 2e+s = 71 correction boundary.
+    // Mixed errors/erasures at the exact 2e+s = 127 correction boundary.
     for (int trial = 0; trial < 100; ++trial) {
-        std::vector<uint8_t> data(159);
+        std::vector<uint8_t> data(127);
         for (auto& value : data) {
             state ^= state << 13; state ^= state >> 17; state ^= state << 5;
             value = static_cast<uint8_t>(state >> 24);
         }
-        const auto codeword = ReedSolomon256::encode(data, 96);
+        const auto codeword = ReedSolomon256::encode(data, 128);
         std::vector<int> positions(255);
         std::iota(positions.begin(), positions.end(), 0);
         for (int i = 254; i > 0; --i) {
@@ -45,35 +45,34 @@ int main() {
         }
         std::vector<int> erasures(positions.begin(), positions.begin() + 61);
         auto damaged = codeword;
-        // 56 errors are identified as erasures; five additional errors are not.
+        // All 61 flagged locations are damaged; 33 additional errors are unmarked.
         for (int i = 0; i < 61; ++i) {
-            if (i >= 44 && i < 61) continue; // include seventeen clean erasure locations
             state ^= state << 13; state ^= state >> 17; state ^= state << 5;
             damaged[positions[i]] ^= static_cast<uint8_t>((state % 255) + 1);
         }
-        for (int i = 61; i < 78; ++i) {
+        for (int i = 61; i < 94; ++i) {
             state ^= state << 13; state ^= state >> 17; state ^= state << 5;
             damaged[positions[i]] ^= static_cast<uint8_t>((state % 255) + 1);
         }
-        ReedSolomon256::decode_with_erasures(damaged, 96, erasures);
+        ReedSolomon256::decode_with_erasures(damaged, 128, erasures);
         if (damaged != codeword) {
             std::fprintf(stderr, "RS mixed errors/erasures mismatch: trial %d\\n", trial);
             return 1;
         }
 
-        // Maximum erasure-only correction: all 71 marked bytes are damaged.
-        erasures.assign(positions.begin(), positions.begin() + 96);
+        // Maximum erasure-only correction: all 128 marked bytes are damaged.
+        erasures.assign(positions.begin(), positions.begin() + 128);
         damaged = codeword;
-        for (int i = 0; i < 96; ++i) {
+        for (int i = 0; i < 128; ++i) {
             state ^= state << 13; state ^= state >> 17; state ^= state << 5;
             damaged[positions[i]] ^= static_cast<uint8_t>((state % 255) + 1);
         }
-        ReedSolomon256::decode_with_erasures(damaged, 96, erasures);
+        ReedSolomon256::decode_with_erasures(damaged, 128, erasures);
         if (damaged != codeword) {
             std::fprintf(stderr, "RS max erasure mismatch: trial %d\\n", trial);
             return 1;
         }
     }
-    std::puts("PASS: RS(255,159), 48 errors, 61 erasures + 17 unknown errors, and 96 erasures");
+    std::puts("PASS: RS(255,127), 64 errors, 61 erasures + 33 unknown errors, and 128 erasures");
     return 0;
 }
