@@ -58,7 +58,21 @@ public final class ArtFrameCodec {
     }
 
     public static int[] sampleBootstrap(Bitmap source) {
-        return sampleWithReference(source, bootstrapPixels(), FramePacketCodec.BOOTSTRAP_CELLS);
+        if (source == null || source.isRecycled()
+                || source.getWidth() < 320 || source.getHeight() < 180) {
+            throw new IllegalArgumentException("Video frame is too small");
+        }
+        Bitmap normalized = source;
+        boolean recycleNormalized = false;
+        if (source.getWidth() != WIDTH || source.getHeight() != HEIGHT) {
+            normalized = Bitmap.createScaledBitmap(source, WIDTH, HEIGHT, true);
+            recycleNormalized = normalized != source;
+        }
+        try {
+            return NativeFrameReader.sampleBootstrap(normalized);
+        } finally {
+            if (recycleNormalized) normalized.recycle();
+        }
     }
 
     public static int[] sample(Bitmap source, String quote, int visualSeed) {
