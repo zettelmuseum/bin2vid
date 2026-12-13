@@ -49,8 +49,8 @@ public class FramePacketCodecTest {
             referenceEncoder.encode(reference, FramePacketCodec.PARITY_BYTES);
             for (int nibble = 0; nibble < FramePacketCodec.CODEWORD_SYMBOLS; nibble++) {
                 int expected = 0;
-                for (int bit = 0; bit < FramePacketCodec.SYMBOL_BITS; bit++) {
-                    int bitIndex = nibble * FramePacketCodec.SYMBOL_BITS + bit;
+                for (int channel = 0; channel < FramePacketCodec.SYMBOL_BITS; channel++) {
+                    int bitIndex = channel * FramePacketCodec.CODEWORD_SYMBOLS + nibble;
                     expected <<= 1;
                     if (bitIndex < FramePacketCodec.CODEWORD_BYTES * 8) {
                         expected |= (reference[bitIndex / 8] >>> (7 - bitIndex % 8)) & 1;
@@ -72,8 +72,9 @@ public class FramePacketCodecTest {
         for (int word = 0; word < FramePacketCodec.WORDS_PER_FRAME; word++) {
             for (int error = 0; error < 88; error++) {
                 int bitIndex = error * 8;
-                int symbolIndex = bitIndex / FramePacketCodec.SYMBOL_BITS;
-                int symbolBit = FramePacketCodec.SYMBOL_BITS - 1 - bitIndex % FramePacketCodec.SYMBOL_BITS;
+                int symbolIndex = bitIndex % FramePacketCodec.CODEWORD_SYMBOLS;
+                int symbolBit = FramePacketCodec.SYMBOL_BITS - 1
+                        - bitIndex / FramePacketCodec.CODEWORD_SYMBOLS;
                 int cell = FramePacketCodec.codewordCellPosition(word, symbolIndex);
                 symbols[cell] ^= 1 << symbolBit;
             }

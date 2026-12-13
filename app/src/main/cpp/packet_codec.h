@@ -139,14 +139,13 @@ inline std::array<int32_t, kPacketCells> encode_packet_frame(
         for (size_t i=0;i<data.size() && start+i<payload_length;++i)
             data[i]=chunk[start+i];
         const auto code=ReedSolomon256::encode(data,kPacketParityBytes);
-        for (int symbol=0;symbol<kPacketCodewordSymbols;++symbol) {
-            int value = 0;
-            for (int bit = 0; bit < kPacketBitsPerSymbol; ++bit) {
-                const int bit_index = symbol * kPacketBitsPerSymbol + bit;
-                value = (value << 1) | (bit_index < kPacketCodewordBytes * 8
-                        ? ((code[bit_index / 8] >> (7 - bit_index % 8)) & 1) : 0);
-            }
-            symbols[packet_cell_position(kPacketDataStart+symbol*kPacketWordsPerFrame+word)] = value;
+        for (int bit_index = 0; bit_index < kPacketCodewordBytes * 8; ++bit_index) {
+            const int symbol = bit_index % kPacketCodewordSymbols;
+            const int channel = bit_index / kPacketCodewordSymbols;
+            const int cell = packet_cell_position(
+                    kPacketDataStart + symbol * kPacketWordsPerFrame + word);
+            if ((code[bit_index / 8] >> (7 - bit_index % 8)) & 1)
+                symbols[cell] |= 1 << (kPacketBitsPerSymbol - 1 - channel);
         }
     }
     return symbols;
@@ -195,11 +194,11 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
             const uint16_t value = static_cast<uint16_t>(
                     symbols[packet_cell_position(kPacketDataStart+symbol*kPacketWordsPerFrame+word)])
                     & ((1u << kPacketBitsPerSymbol) - 1u);
-            for (int bit=0;bit<kPacketBitsPerSymbol;++bit) {
-                const int bit_index = symbol * kPacketBitsPerSymbol + bit;
+            for (int channel=0;channel<kPacketBitsPerSymbol;++channel) {
+                const int bit_index = channel * kPacketCodewordSymbols + symbol;
                 if (bit_index < kPacketCodewordBytes * 8) {
                     const uint8_t decoded_bit = static_cast<uint8_t>(
-                            (value >> (kPacketBitsPerSymbol - 1 - bit)) & 1u);
+                            (value >> (kPacketBitsPerSymbol - 1 - channel)) & 1u);
                     code[bit_index / 8] |= static_cast<uint8_t>(
                             decoded_bit << (7 - bit_index % 8));
                 }
@@ -220,8 +219,9 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
                 float score = std::numeric_limits<float>::max();
                 for (int bit = 0; bit < 8; ++bit) {
                     const int bit_index = byte_index * 8 + bit;
-                    const int symbol_index = bit_index / kPacketBitsPerSymbol;
-                    const int channel = kPacketBitsPerSymbol - 1 - (bit_index % kPacketBitsPerSymbol);
+                    const int symbol_index = bit_index % kPacketCodewordSymbols;
+                    const int channel = kPacketBitsPerSymbol - 1
+                            - (bit_index / kPacketCodewordSymbols);
                     const int cell = packet_cell_position(
                             kPacketDataStart + symbol_index * kPacketWordsPerFrame + word);
                     score = std::min(score, confidence[cell * kPacketBitsPerSymbol + channel]);
