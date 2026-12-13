@@ -229,7 +229,8 @@ int main(int argc, char** argv) {
                             kPacketDataStart + symbol_index * kPacketWordsPerFrame + worst_word);
                     actual_byte = static_cast<uint8_t>((actual_byte << 1)
                             | ((symbols[cell] >> channel) & 1));
-                    expected_byte = static_cast<uint8_t>((expected_symbols[cell] >> channel) & 1);
+                    expected_byte = static_cast<uint8_t>((expected_byte << 1)
+                            | ((expected_symbols[cell] >> channel) & 1));
                 }
                 if (actual_byte != expected_byte) {
                     if (erasure_rank[n] <= kPacketErasureBytesPerWord) ++erased_actual_errors;
