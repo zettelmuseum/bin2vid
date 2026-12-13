@@ -158,8 +158,9 @@ int main(int argc, char** argv) {
                         kPacketHeaderCopies * kPacketBitsPerSymbol);
                 return 1;
             }
+            std::vector<float> confidence(static_cast<size_t>(kCells) * kPacketBitsPerSymbol);
             const auto symbols = sample_luma(decoded_y.data(), kWidth,
-                    reference.data(), kWidth, kCells);
+                    reference.data(), kWidth, kCells, confidence.data());
             int carrier_channel_errors[kPacketBitsPerSymbol] = {};
             for (int word = 0; word < kPacketWordsPerFrame; ++word) {
                 for (int symbol_index = 0; symbol_index < kPacketCodewordSymbols; ++symbol_index) {
@@ -197,7 +198,7 @@ int main(int argc, char** argv) {
                 }
             }
             try {
-                const auto packet = decode_packet_frame(symbols);
+                const auto packet = decode_packet_frame(symbols, confidence.data());
                 if (packet.header.sequence != sequence
                         || packet.header.total_frames != kFrames
                         || packet.header.original_length != static_cast<int32_t>(source.size())
