@@ -258,16 +258,16 @@ jobs:
             /tmp/bin2vid-native-chroma-test verify /tmp/bin2vid-chroma-set-$SET-decoded.yuv /tmp/bin2vid-chroma-set-$SET-symbols.bin 34 "$SET"
           done
 
-      - name: Sweep smooth chroma carrier strength at constant raw capacity
+      - name: Measure temporal persistence on smooth chroma carriers
         run: |
           set -eux
-          for AMP in 42 50 58; do
-            /tmp/bin2vid-native-chroma-test encode /tmp/bin2vid-chroma-amp-$AMP-input.yuv /tmp/bin2vid-chroma-amp-$AMP-symbols.bin "$AMP" 1
-            /tmp/bin2vid-native-chroma-test verify /tmp/bin2vid-chroma-amp-$AMP-input.yuv /tmp/bin2vid-chroma-amp-$AMP-symbols.bin "$AMP" 1
-            ffmpeg -y -v error -f rawvideo -pixel_format yuv420p -video_size 1280x720 -framerate 60 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -i /tmp/bin2vid-chroma-amp-$AMP-input.yuv -an -c:v libx264 -preset medium -profile:v high -level:v 3.2 -b:v 12M -minrate 12M -maxrate 12M -bufsize 24M -x264-params nal-hrd=cbr:force-cfr=1 -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-chroma-amp-$AMP-12m.mp4
-            ffmpeg -y -v error -i /tmp/bin2vid-chroma-amp-$AMP-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt yuv420p -f rawvideo /tmp/bin2vid-chroma-amp-$AMP-decoded.yuv
-            /tmp/bin2vid-native-chroma-test verify /tmp/bin2vid-chroma-amp-$AMP-decoded.yuv /tmp/bin2vid-chroma-amp-$AMP-symbols.bin "$AMP" 1
-            ffmpeg -y -v error -i /tmp/bin2vid-chroma-amp-$AMP-12m.mp4 -map 0:v:0 -an -c:v libx264 -preset medium -profile:v high -level:v 3.2 -b:v 12M -maxrate 12M -bufsize 24M -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-chroma-amp-$AMP-recompressed-12m.mp4
-            ffmpeg -y -v error -i /tmp/bin2vid-chroma-amp-$AMP-recompressed-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt yuv420p -f rawvideo /tmp/bin2vid-chroma-amp-$AMP-recompressed.yuv
-            /tmp/bin2vid-native-chroma-test verify /tmp/bin2vid-chroma-amp-$AMP-recompressed.yuv /tmp/bin2vid-chroma-amp-$AMP-symbols.bin "$AMP" 1
+          for REPEAT in 1 2 4 8; do
+            /tmp/bin2vid-native-chroma-test encode /tmp/bin2vid-chroma-repeat-$REPEAT-input.yuv /tmp/bin2vid-chroma-repeat-$REPEAT-symbols.bin 34 1 "$REPEAT"
+            /tmp/bin2vid-native-chroma-test verify /tmp/bin2vid-chroma-repeat-$REPEAT-input.yuv /tmp/bin2vid-chroma-repeat-$REPEAT-symbols.bin 34 1 "$REPEAT"
+            ffmpeg -y -v error -f rawvideo -pixel_format yuv420p -video_size 1280x720 -framerate 60 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -i /tmp/bin2vid-chroma-repeat-$REPEAT-input.yuv -an -c:v libx264 -preset medium -profile:v high -level:v 3.2 -b:v 12M -minrate 12M -maxrate 12M -bufsize 24M -x264-params nal-hrd=cbr:force-cfr=1 -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-chroma-repeat-$REPEAT-12m.mp4
+            ffmpeg -y -v error -i /tmp/bin2vid-chroma-repeat-$REPEAT-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt yuv420p -f rawvideo /tmp/bin2vid-chroma-repeat-$REPEAT-decoded.yuv
+            /tmp/bin2vid-native-chroma-test verify /tmp/bin2vid-chroma-repeat-$REPEAT-decoded.yuv /tmp/bin2vid-chroma-repeat-$REPEAT-symbols.bin 34 1 "$REPEAT"
+            ffmpeg -y -v error -i /tmp/bin2vid-chroma-repeat-$REPEAT-12m.mp4 -map 0:v:0 -an -c:v libx264 -preset medium -profile:v high -level:v 3.2 -b:v 12M -maxrate 12M -bufsize 24M -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-chroma-repeat-$REPEAT-recompressed-12m.mp4
+            ffmpeg -y -v error -i /tmp/bin2vid-chroma-repeat-$REPEAT-recompressed-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt yuv420p -f rawvideo /tmp/bin2vid-chroma-repeat-$REPEAT-recompressed.yuv
+            /tmp/bin2vid-native-chroma-test verify /tmp/bin2vid-chroma-repeat-$REPEAT-recompressed.yuv /tmp/bin2vid-chroma-repeat-$REPEAT-symbols.bin 34 1 "$REPEAT"
           done

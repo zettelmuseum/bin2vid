@@ -41,7 +41,7 @@ void make_reference(std::vector<uint8_t>& y, std::vector<uint8_t>& u,
 
 int main(int argc, char** argv) {
     using namespace bin2vid;
-    if ((argc < 4 || argc > 6) || (std::strcmp(argv[1], "encode") != 0
+    if ((argc < 4 || argc > 7) || (std::strcmp(argv[1], "encode") != 0
             && std::strcmp(argv[1], "verify") != 0)) {
         std::fprintf(stderr,
                 "usage: %s encode|verify yuv420-video symbols.bin [amplitude] [carrier-set-0-or-1]\n", argv[0]);
@@ -68,6 +68,16 @@ int main(int argc, char** argv) {
         }
         carrier_set = static_cast<int>(value);
     }
+    int repeat_frames = 1;
+    if (argc >= 7) {
+        char* end = nullptr;
+        const long value = std::strtol(argv[6], &end, 10);
+        if (end == argv[6] || *end != '\\0' || value < 1 || value > 8) {
+            std::fprintf(stderr, "repeat-frames must be between 1 and 8\\n");
+            return 2;
+        }
+        repeat_frames = static_cast<int>(value);
+    }
     FILE* video = std::fopen(argv[2], encode ? "wb" : "rb");
     FILE* symbol_file = std::fopen(argv[3], encode ? "wb" : "rb");
     if (video == nullptr || symbol_file == nullptr) {
@@ -91,8 +101,10 @@ int main(int argc, char** argv) {
 
     for (int frame_index = 0; frame_index < kFrames; ++frame_index) {
         if (encode) {
-            for (uint8_t& symbol : symbols)
-                symbol = static_cast<uint8_t>(next_random(random_state) >> 24);
+            if (frame_index % repeat_frames == 0) {
+                for (uint8_t& symbol : symbols)
+                    symbol = static_cast<uint8_t>(next_random(random_state) >> 24);
+            }
             std::copy(base_y.begin(), base_y.end(), frame.begin());
             std::copy(base_u.begin(), base_u.end(),
                     frame.begin() + static_cast<long>(kYSize));
@@ -159,11 +171,11 @@ int main(int argc, char** argv) {
                 * 2.0 * kChromaSize;
         std::printf("Encoded synthetic chroma channel: set=%d amplitude=%.1f; %d bits/cell, %d cells/frame, "
                 "%d fps; gross capacity %.0f bit/s (%.0f byte/s).\n",
-                carrier_set, amplitude, kChromaCarriers * 2, kChromaCells,
+                carrier_set, amplitude, repeat_frames, kChromaCarriers * 2, kChromaCells,
                 kFrames, static_cast<double>(kChromaCells)
                         * kChromaCarriers * 2 * kFrames,
                 static_cast<double>(kChromaCells)
-                        * kChromaCarriers * 2 * kFrames / 8.0);
+                        * kChromaCarriers * 2 * kFrames / (8.0 * repeat_frames));
         std::printf("Average source-plane change: luma %.4f, combined chroma MAE %.4f, "
                 "RMS %.4f, max %llu levels; boundary samples %llu / %.0f.\\n",
                 static_cast<double>(luma_abs_delta) / (kFrames * kYSize),
