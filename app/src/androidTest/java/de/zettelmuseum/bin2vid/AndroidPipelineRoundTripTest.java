@@ -43,7 +43,7 @@ public final class AndroidPipelineRoundTripTest {
         Uri videoUri = uri("video");
         Uri outputUri = uri("output");
 
-        // Exactly 24 complete v4 frames: 133,800 payload bytes in one second.
+        // Exactly 24 complete v7 frames: 160,440 payload bytes in one second.
         byte[] source = new byte[FramePacketCodec.PAYLOAD_BYTES_PER_FRAME
                 * FramePacketCodec.FRAME_RATE];
         new Random(0xB2D2026L).nextBytes(source);
@@ -79,7 +79,7 @@ public final class AndroidPipelineRoundTripTest {
             assertTrue("MP4 duration is missing", durationUs > 0);
             double recoveredBytesPerSecond = recovered.length * 1000000.0 / durationUs;
             assertTrue("Recovered payload rate is " + recoveredBytesPerSecond + " bytes/s",
-                    recoveredBytesPerSecond >= 100000.0);
+                    recoveredBytesPerSecond >= 150000.0);
         } finally {
             probe.release();
         }
