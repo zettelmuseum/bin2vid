@@ -14,7 +14,7 @@ constexpr int kTile = 8;
 constexpr int kBitsPerCell = 6;
 constexpr int kCells = kGridWidth * kGridHeight;
 constexpr float kAmplitude[kBitsPerCell] = {
-        60.0f, 60.0f, 60.0f, 60.0f, 60.0f, 60.0f
+        75.0f, 75.0f, 75.0f, 75.0f, 75.0f, 75.0f
 };
 
 inline const std::array<std::array<std::array<float, kTile>, kTile>, kBitsPerCell>& basis() {

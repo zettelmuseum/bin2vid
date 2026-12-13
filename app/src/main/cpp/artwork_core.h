@@ -283,7 +283,7 @@ inline std::vector<uint32_t> render_artwork(const std::string& quote,
     stbtt_fontinfo font{};
     if (art_load_font(font_path, font_bytes, font)) art_draw_text(pixels, quote, font, seed);
 
-    // Keep headroom for all eleven carrier basis functions, including bright quote glyphs.
+    // Keep headroom for all six carrier basis functions, including bright quote glyphs.
     // The carrier writer adds a signed per-pixel luma delta; unclamped highlights/shadows
     // would clip and become undecodable after video encoding.
     for (uint32_t& pixel : pixels) {
@@ -291,7 +291,7 @@ inline std::vector<uint32_t> render_artwork(const std::string& quote,
         int green = static_cast<int>((pixel >> 8) & 255);
         int blue = static_cast<int>(pixel & 255);
         const int luma = artwork_gray709(red, green, blue);
-        const int target = std::max(86, std::min(169, luma));
+        const int target = std::max(100, std::min(155, luma));
         if (target != luma) {
             const int delta = target - luma;
             red = std::max(0, std::min(255, red + delta));
