@@ -336,3 +336,38 @@ jobs:
               /tmp/bin2vid-native-chroma-large-test verify /tmp/bin2vid-large-$SEED-$REPEAT-recompressed.yuv /tmp/bin2vid-large-$SEED-$REPEAT-symbols.bin 34 "$REPEAT" "$SEED"
             done
           done
+
+  chroma_huge_probe:
+    name: Native 16x16 chroma tile probe
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install native test tools
+        run: |
+          set -eux
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+
+      - name: Compile large-tile native chroma test
+        run: |
+          set -eux
+          g++ -std=c++17 -O3 -Wall -Wextra -Werror tools/native-chroma-huge-test.cpp -o /tmp/bin2vid-native-chroma-huge-test
+
+      - name: Test 16x16 chroma at repeat 2 and repeat 4 with three payload seeds
+        run: |
+          set -eux
+          for SEED in 24301 67217 918273; do
+            for REPEAT in 2 4; do
+              /tmp/bin2vid-native-chroma-huge-test encode /tmp/bin2vid-huge-$SEED-$REPEAT-input.yuv /tmp/bin2vid-huge-$SEED-$REPEAT-symbols.bin 34 "$REPEAT" "$SEED"
+              /tmp/bin2vid-native-chroma-huge-test verify /tmp/bin2vid-huge-$SEED-$REPEAT-input.yuv /tmp/bin2vid-huge-$SEED-$REPEAT-symbols.bin 34 "$REPEAT" "$SEED"
+              ffmpeg -y -v error -f rawvideo -pixel_format yuv420p -video_size 1280x720 -framerate 60 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -i /tmp/bin2vid-huge-$SEED-$REPEAT-input.yuv -an -c:v libx264 -preset medium -profile:v high -level:v 3.2 -b:v 12M -minrate 12M -maxrate 12M -bufsize 24M -x264-params nal-hrd=cbr:force-cfr=1 -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-huge-$SEED-$REPEAT-12m.mp4
+              ffmpeg -y -v error -i /tmp/bin2vid-huge-$SEED-$REPEAT-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt yuv420p -f rawvideo /tmp/bin2vid-huge-$SEED-$REPEAT-decoded.yuv
+              /tmp/bin2vid-native-chroma-huge-test verify /tmp/bin2vid-huge-$SEED-$REPEAT-decoded.yuv /tmp/bin2vid-huge-$SEED-$REPEAT-symbols.bin 34 "$REPEAT" "$SEED"
+              ffmpeg -y -v error -i /tmp/bin2vid-huge-$SEED-$REPEAT-12m.mp4 -map 0:v:0 -an -c:v libx264 -preset medium -profile:v high -level:v 3.2 -b:v 12M -maxrate 12M -bufsize 24M -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-huge-$SEED-$REPEAT-recompressed-12m.mp4
+              ffmpeg -y -v error -i /tmp/bin2vid-huge-$SEED-$REPEAT-recompressed-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt yuv420p -f rawvideo /tmp/bin2vid-huge-$SEED-$REPEAT-recompressed.yuv
+              /tmp/bin2vid-native-chroma-huge-test verify /tmp/bin2vid-huge-$SEED-$REPEAT-recompressed.yuv /tmp/bin2vid-huge-$SEED-$REPEAT-symbols.bin 34 "$REPEAT" "$SEED"
+            done
+          done
