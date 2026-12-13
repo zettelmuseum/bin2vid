@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -36,9 +37,9 @@ bool read_all(FILE* f, void* data, size_t size) {
 
 int main(int argc, char** argv) {
     using namespace bin2vid;
-    if ((argc != 4 && argc != 5) || (std::strcmp(argv[1], "encode") != 0
+    if ((argc < 4 || argc > 6) || (std::strcmp(argv[1], "encode") != 0
             && std::strcmp(argv[1], "verify") != 0)) {
-        std::fprintf(stderr, "usage: %s encode|verify raw-video original-binary [seed]\n", argv[0]);
+        std::fprintf(stderr, "usage: %s encode|verify raw-video original-binary [seed] [chroma-amplitude]\n", argv[0]);
         return 2;
     }
     const bool encode = std::strcmp(argv[1], "encode") == 0;
@@ -51,6 +52,16 @@ int main(int argc, char** argv) {
             return 2;
         }
         data_seed = static_cast<uint32_t>(value);
+    }
+    float chroma_amplitude = kChromaAmplitude;
+    if (argc == 6) {
+        char* end = nullptr;
+        chroma_amplitude = std::strtof(argv[5], &end);
+        if (end == argv[5] || *end != '\0' || !std::isfinite(chroma_amplitude)
+                || chroma_amplitude < 1.0f || chroma_amplitude > 80.0f) {
+            std::fprintf(stderr, "invalid chroma amplitude\n");
+            return 2;
+        }
     }
     FILE* raw = std::fopen(argv[2], encode ? "wb" : "rb");
     FILE* binary = std::fopen(argv[3], encode ? "wb" : "rb");
@@ -109,9 +120,9 @@ int main(int argc, char** argv) {
             std::copy(base_v.begin(), base_v.end(), frame.begin() + y_size + chroma_size);
             write_luma(frame.data(), kWidth, 1, base_y.data(), symbols.data());
             write_chroma_plane(frame.data() + y_size, kWidth / 2,
-                    base_u.data(), chroma_symbols.data(), 0, kChromaAmplitude, 1);
+                    base_u.data(), chroma_symbols.data(), 0, chroma_amplitude, 1);
             write_chroma_plane(frame.data() + y_size + chroma_size, kWidth / 2,
-                    base_v.data(), chroma_symbols.data(), 4, kChromaAmplitude, 1);
+                    base_v.data(), chroma_symbols.data(), 4, chroma_amplitude, 1);
             if (!write_all(raw, frame.data(), frame.size())) return 2;
         } else {
             if (!read_all(raw, frame.data(), frame.size())) {
@@ -365,8 +376,8 @@ int main(int argc, char** argv) {
     }
     const size_t chroma_payload_bytes =
             static_cast<size_t>(kChromaCells) * (kFrames / 4);
-    std::printf("Encoded luma/RS stream: %zu bytes; chroma stream: %zu bytes; combined target %.0f bytes/s\n",
-            source.size(), chroma_payload_bytes,
+    std::printf("Encoded luma/RS stream: %zu bytes; chroma stream: %zu bytes; amplitude %.1f; combined target %.0f bytes/s\n",
+            source.size(), chroma_payload_bytes, chroma_amplitude,
             source.size() * 60.0 / kFrames
                     + chroma_payload_bytes * 60.0 / kFrames);
     return 0;
