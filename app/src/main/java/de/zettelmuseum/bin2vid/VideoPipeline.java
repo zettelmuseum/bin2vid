@@ -2,16 +2,7 @@ package de.zettelmuseum.bin2vid;
 
 import android.content.ContentResolver;
 import android.content.Context;
-import android.graphics.Bitmap;
-import android.media.Image;
-import android.media.MediaCodec;
-import android.media.MediaCodecInfo;
-import android.media.MediaExtractor;
-import android.media.MediaFormat;
-import android.media.MediaMuxer;
 import android.net.Uri;
-import android.os.ParcelFileDescriptor;
-import android.graphics.Rect;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -20,25 +11,21 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.ByteBuffer;
-import java.util.Arrays;
 import java.security.SecureRandom;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
-/** Android MediaCodec/MediaMuxer bridge for the Bin2Vid frame format. */
+/** Native FFmpeg video pipeline for the Bin2Vid frame format. */
 public final class VideoPipeline {
     public interface ProgressListener {
         void onProgress(int percent, String message);
     }
 
-    private static final String MIME = "video/avc";
-    private static final int BIT_RATE = 6_000_000;
+    private static final int BIT_RATE = 12_000_000;
     private static final int MAX_INPUT_BYTES = 64 * 1024 * 1024;
     private static final int MAX_PACKED_BYTES = MAX_INPUT_BYTES + 1024 * 1024;
-    private static final int TIMEOUT_US = 10_000;
 
     private VideoPipeline() { }
 
@@ -69,115 +56,60 @@ public final class VideoPipeline {
         int totalFrames = Math.max(1,
                 (packed.bytes.length + FramePacketCodec.PAYLOAD_BYTES_PER_FRAME - 1)
                         / FramePacketCodec.PAYLOAD_BYTES_PER_FRAME);
-        notify(listener, 4, packed.compressed
-                ? "Datei komprimiert; MP4 wird erzeugt …"
-                : "Datei ist bereits kompakt; MP4 wird erzeugt …");
 
         File temporaryMp4 = File.createTempFile("bin2vid-video-", ".mp4",
                 context.getCacheDir());
-        MediaCodec encoder = null;
-        MediaMuxer muxer = null;
-        MuxerState muxerState = new MuxerState();
-        try {
-            encoder = MediaCodec.createEncoderByType(MIME);
-            MediaFormat format = MediaFormat.createVideoFormat(
-                    MIME, FramePacketCodec.VIDEO_WIDTH, FramePacketCodec.VIDEO_HEIGHT);
-            format.setInteger(MediaFormat.KEY_COLOR_FORMAT,
-                    MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
-            format.setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE);
-            format.setInteger(MediaFormat.KEY_FRAME_RATE, FramePacketCodec.FRAME_RATE);
-            format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
-            encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-            encoder.start();
-
-            muxer = new MediaMuxer(temporaryMp4.getAbsolutePath(),
-                    MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-
-            MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
-            long inputFrameIndex = 0;
-
-            for (int sequence = 0; sequence < totalFrames; sequence++) {
-                int offset = sequence * FramePacketCodec.PAYLOAD_BYTES_PER_FRAME;
-                int length = Math.min(FramePacketCodec.PAYLOAD_BYTES_PER_FRAME,
-                        Math.max(0, packed.bytes.length - offset));
-                int[] symbols = FramePacketCodec.encodeFrame(
-                        sequence, totalFrames, original.length, packed.bytes.length,
-                        packed.compressed, fileCrc, packed.bytes, offset, length,
-                        visualSeed, normalizedQuote);
-                int inputIndex = awaitInputBuffer(encoder, muxer, bufferInfo, muxerState);
-                Image image = encoder.getInputImage(inputIndex);
-                if (image == null) {
-                    throw new IOException("Der Video-Encoder stellt kein YUV-Eingabebild bereit.");
-                }
-                try {
-                    ArtFrameCodec.writeToImage(symbols, baseYuv, image);
-                } finally {
-                    image.close();
-                }
-
-                long pts = inputFrameIndex * 1_000_000L / FramePacketCodec.FRAME_RATE;
-                encoder.queueInputBuffer(inputIndex, 0,
-                        FramePacketCodec.VIDEO_WIDTH * FramePacketCodec.VIDEO_HEIGHT * 3 / 2,
-                        pts, 0);
-                inputFrameIndex++;
-
-                drainAvailable(encoder, muxer, bufferInfo, muxerState);
-                int percent = 5 + (int) ((sequence + 1L) * 90L / totalFrames);
-                notify(listener, percent,
-                        "MP4-Frames: " + (sequence + 1) + " / " + totalFrames);
-            }
-
-            int inputIndex = awaitInputBuffer(encoder, muxer, bufferInfo, muxerState);
-            long eosPts = inputFrameIndex * 1_000_000L / FramePacketCodec.FRAME_RATE;
-            encoder.queueInputBuffer(inputIndex, 0, 0, eosPts,
-                    MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-
-            boolean outputDone = false;
-            while (!outputDone) {
-                int result = encoder.dequeueOutputBuffer(bufferInfo, TIMEOUT_US);
-                if (result == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                    continue;
-                } else if (result == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    startMuxerIfNeeded(encoder, muxer, muxerState);
-                } else if (result >= 0) {
-                    ByteBuffer encoded = encoder.getOutputBuffer(result);
-                    if ((bufferInfo.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
-                        bufferInfo.size = 0;
-                    }
-                    if (encoded != null && bufferInfo.size > 0) {
-                        if (!muxerState.started) {
-                            throw new IOException("Der Encoder lieferte Daten vor dem MP4-Format.");
-                        }
-                        encoded.position(bufferInfo.offset);
-                        encoded.limit(bufferInfo.offset + bufferInfo.size);
-                        muxer.writeSampleData(muxerState.trackIndex, encoded, bufferInfo);
-                    }
-                    outputDone = (bufferInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
-                    encoder.releaseOutputBuffer(result, false);
+        final int frameSize = FramePacketCodec.VIDEO_WIDTH
+                * FramePacketCodec.VIDEO_HEIGHT * 3 / 2;
+        byte[] rawFrame = new byte[frameSize];
+        try (FfmpegRunner.Session ffmpeg = FfmpegRunner.startStreaming(
+                context, context.getCacheDir(),
+                "-hide_banner", "-loglevel", "error", "-nostats", "-y",
+                "-f", "rawvideo", "-pixel_format", "yuv420p",
+                "-video_size", FramePacketCodec.VIDEO_WIDTH + "x" + FramePacketCodec.VIDEO_HEIGHT,
+                "-framerate", String.valueOf(FramePacketCodec.FRAME_RATE),
+                "-color_range", "tv", "-colorspace", "bt709",
+                "-color_primaries", "bt709", "-color_trc", "bt709",
+                "-i", "pipe:0",
+                "-map", "0:v:0", "-an", "-c:v", "libx264",
+                "-preset", "medium", "-profile:v", "high", "-level:v", "3.2",
+                "-b:v", String.valueOf(BIT_RATE), "-minrate", String.valueOf(BIT_RATE),
+                "-maxrate", String.valueOf(BIT_RATE), "-bufsize", String.valueOf(BIT_RATE * 2),
+                "-x264-params", "nal-hrd=cbr:force-cfr=1",
+                "-r", String.valueOf(FramePacketCodec.FRAME_RATE), "-fps_mode", "cfr",
+                "-g", String.valueOf(FramePacketCodec.FRAME_RATE * 2),
+                "-keyint_min", String.valueOf(FramePacketCodec.FRAME_RATE * 2),
+                "-sc_threshold", "0", "-threads", "4",
+                "-field_order", "progressive",
+                "-color_range", "tv", "-colorspace", "bt709",
+                "-color_primaries", "bt709", "-color_trc", "bt709",
+                "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+                temporaryMp4.getAbsolutePath())) {
+            try (OutputStream raw = ffmpeg.stdin()) {
+                for (int sequence = 0; sequence < totalFrames; sequence++) {
+                    int offset = sequence * FramePacketCodec.PAYLOAD_BYTES_PER_FRAME;
+                    int length = Math.min(FramePacketCodec.PAYLOAD_BYTES_PER_FRAME,
+                            Math.max(0, packed.bytes.length - offset));
+                    int[] symbols = FramePacketCodec.encodeFrame(
+                            sequence, totalFrames, original.length, packed.bytes.length,
+                            packed.compressed, fileCrc, packed.bytes, offset, length,
+                            visualSeed, normalizedQuote);
+                    ArtFrameCodec.writeToRaw(symbols, baseYuv, rawFrame);
+                    raw.write(rawFrame);
+                    int percent = 5 + (int) ((sequence + 1L) * 85L / totalFrames);
+                    notify(listener, percent,
+                            "Native Frames: " + (sequence + 1) + " / " + totalFrames);
                 }
             }
-
-            if (!muxerState.started) {
-                throw new IOException("Es wurden keine MP4-Videodaten erzeugt.");
+            try { ffmpeg.stdout().close(); } catch (IOException ignored) { }
+            FfmpegRunner.Result result = ffmpeg.finish();
+            if (!result.isSuccess()) {
+                throw new IOException("FFmpeg konnte das MP4 nicht erzeugen: " + result.output);
             }
-            notify(listener, 94, "MP4 wird in den Zielordner kopiert …");
         } catch (Exception error) {
             //noinspection ResultOfMethodCallIgnored
             temporaryMp4.delete();
             throw error;
-        } finally {
-            if (encoder != null) {
-                try { encoder.stop(); } catch (Exception ignored) { }
-                encoder.release();
-            }
-            if (muxer != null) {
-                try {
-                    if (muxerState.started) {
-                        muxer.stop();
-                    }
-                } catch (Exception ignored) { }
-                muxer.release();
-            }
         }
 
         try (InputStream videoInput = new FileInputStream(temporaryMp4);
@@ -197,124 +129,69 @@ public final class VideoPipeline {
     public static void decode(Context context, Uri inputUri, Uri outputUri,
                               ProgressListener listener) throws Exception {
         ContentResolver resolver = context.getContentResolver();
-        ParcelFileDescriptor input = resolver.openFileDescriptor(inputUri, "r");
-        if (input == null) {
-            throw new IOException("Die MP4-Datei kann nicht geöffnet werden.");
-        }
-
-        MediaExtractor extractor = new MediaExtractor();
-        MediaCodec decoder = null;
+        File temporaryVideo = File.createTempFile("bin2vid-input-", ".mp4",
+                context.getCacheDir());
         File packedFile = null;
         File recoveredFile = null;
         RandomAccessStore store = null;
-
         try {
-            extractor.setDataSource(input.getFileDescriptor());
-            int videoTrack = -1;
-            MediaFormat videoFormat = null;
-            for (int i = 0; i < extractor.getTrackCount(); i++) {
-                MediaFormat candidate = extractor.getTrackFormat(i);
-                String mime = candidate.getString(MediaFormat.KEY_MIME);
-                if (mime != null && mime.startsWith("video/")) {
-                    videoTrack = i;
-                    videoFormat = candidate;
-                    break;
-                }
-            }
-            if (videoTrack < 0 || videoFormat == null) {
-                throw new IOException("Die Datei enthält keine Videospur.");
+            notify(listener, 1, "MP4 wird in den privaten Cache kopiert …");
+            try (InputStream input = resolver.openInputStream(inputUri);
+                 OutputStream output = new FileOutputStream(temporaryVideo)) {
+                if (input == null) throw new IOException("Die MP4-Datei kann nicht geöffnet werden.");
+                copy(input, output);
             }
 
-            extractor.selectTrack(videoTrack);
-            String mime = videoFormat.getString(MediaFormat.KEY_MIME);
-            decoder = MediaCodec.createDecoderByType(mime);
-            videoFormat.setInteger(MediaFormat.KEY_COLOR_FORMAT,
-                    MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
-            decoder.configure(videoFormat, null, null, 0);
-            decoder.start();
-
-            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-            boolean inputDone = false;
-            boolean outputDone = false;
+            notify(listener, 3, "FFmpeg dekodiert die Videospur …");
+            final int frameSize = FramePacketCodec.VIDEO_WIDTH
+                    * FramePacketCodec.VIDEO_HEIGHT;
+            byte[] grayFrame = new byte[frameSize];
+            float[] confidence = new float[
+                    FramePacketCodec.CELL_COUNT * FramePacketCodec.SYMBOL_BITS];
             int decodedFrames = 0;
-            int recoveredFrames = 0;
-
-            notify(listener, 2, "MP4 wird analysiert …");
-
-            while (!outputDone) {
-                if (!inputDone) {
-                    int inputIndex = decoder.dequeueInputBuffer(TIMEOUT_US);
-                    if (inputIndex >= 0) {
-                        ByteBuffer inputBuffer = decoder.getInputBuffer(inputIndex);
-                        if (inputBuffer == null) {
-                            throw new IOException("Decoder-Eingabepuffer ist nicht verfügbar.");
-                        }
-                        inputBuffer.clear();
-                        int sampleSize = extractor.readSampleData(inputBuffer, 0);
-                        if (sampleSize < 0) {
-                            decoder.queueInputBuffer(inputIndex, 0, 0, 0,
-                                    MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-                            inputDone = true;
-                        } else {
-                            long sampleTime = extractor.getSampleTime();
-                            int flags = extractor.getSampleFlags();
-                            decoder.queueInputBuffer(inputIndex, 0, sampleSize,
-                                    sampleTime, flags);
-                            extractor.advance();
-                        }
-                    }
-                }
-
-                int outputIndex = decoder.dequeueOutputBuffer(info, TIMEOUT_US);
-                if (outputIndex == MediaCodec.INFO_TRY_AGAIN_LATER
-                        || outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED
-                        || outputIndex == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED) {
-                    continue;
-                }
-                if (outputIndex >= 0) {
-                    if (info.size > 0) {
-                        Image image = decoder.getOutputImage(outputIndex);
-                        if (image != null) {
-                            Bitmap bitmap = null;
-                            try {
-                                bitmap = imageToBitmap(image);
-                                int[] bootstrap = ArtFrameCodec.sampleBootstrap(bitmap);
-                                FramePacketCodec.DecodedHeader header =
-                                        FramePacketCodec.decodeHeader(bootstrap);
-                                int[] symbols = header.formatVersion == 4
-                                        ? ArtFrameCodec.sample(bitmap, header.quote, header.visualSeed)
-                                        : ArtFrameCodec.sample(bitmap);
-                                FramePacketCodec.DecodedFrame frame =
-                                        FramePacketCodec.decodeFrame(symbols);
-                                if (store == null) {
-                                    store = new RandomAccessStore(context, frame);
-                                } else {
-                                    store.verifyMetadata(frame);
-                                }
-                                if (store.add(frame)) {
-                                    recoveredFrames++;
-                                    int percent = 5 + (int) (90L * recoveredFrames
-                                            / store.totalFrames);
-                                    notify(listener, percent,
-                                            "Datenblöcke: " + recoveredFrames + " / "
-                                                    + store.totalFrames);
-                                }
-                            } catch (Exception ignored) {
-                                // A frame that exceeds the correction budget is skipped.
-                                // Its duplicate or a later intact frame may still recover it.
-                            } finally {
-                                if (bitmap != null) {
-                                    bitmap.recycle();
-                                }
-                                image.close();
-                            }
-                        }
-                    }
+            try (FfmpegRunner.Session ffmpeg = FfmpegRunner.startStreaming(
+                    context, context.getCacheDir(),
+                    "-hide_banner", "-loglevel", "error", "-nostats", "-i",
+                    temporaryVideo.getAbsolutePath(),
+                    "-map", "0:v:0",
+                    "-fps_mode", "passthrough",
+                    "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1")) {
+                try { ffmpeg.stdin().close(); } catch (IOException ignored) { }
+                InputStream frames = ffmpeg.stdout();
+                while (readFrame(frames, grayFrame) >= 0) {
                     decodedFrames++;
-                    outputDone = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
-                    decoder.releaseOutputBuffer(outputIndex, false);
-                    if (store != null && store.isComplete()) {
-                        outputDone = true;
+                    try {
+                        int[] bootstrap = ArtFrameCodec.sampleBootstrapGray(grayFrame);
+                        FramePacketCodec.DecodedHeader header =
+                                FramePacketCodec.decodeHeader(bootstrap);
+                        int[] symbols = ArtFrameCodec.sampleGray(
+                                grayFrame, header.quote, header.visualSeed, confidence);
+                        FramePacketCodec.DecodedFrame frame =
+                                FramePacketCodec.decodeFrame(symbols, confidence);
+                        if (store == null) {
+                            store = new RandomAccessStore(context, frame);
+                        } else {
+                            store.verifyMetadata(frame);
+                        }
+                        if (store.add(frame)) {
+                            int percent = 5 + (int) (90L * store.recoveredCount
+                                    / store.totalFrames);
+                            notify(listener, percent, "Datenblöcke: "
+                                    + store.recoveredCount + " / " + store.totalFrames);
+                        }
+                    } catch (Exception ignored) {
+                        // Frames outside the correction budget are skipped.
+                    }
+                    if (store != null && store.isComplete()) break;
+                    if (decodedFrames > 200_000) {
+                        throw new IOException("Das Video enthält zu viele Frames.");
+                    }
+                }
+                if (store == null || !store.isComplete()) {
+                    FfmpegRunner.Result result = ffmpeg.finish();
+                    if (!result.isSuccess()) {
+                        throw new IOException("FFmpeg konnte das Video nicht dekodieren: "
+                                + result.output);
                     }
                 }
             }
@@ -330,7 +207,6 @@ public final class VideoPipeline {
             notify(listener, 96, "Prüfsumme und Originaldatei werden geprüft …");
             packedFile = store.finishToFile();
             recoveredFile = unpackAndVerify(context, packedFile, store);
-
             try (InputStream fileInput = new FileInputStream(recoveredFile);
                  OutputStream destination = resolver.openOutputStream(outputUri, "w")) {
                 if (destination == null) {
@@ -341,15 +217,7 @@ public final class VideoPipeline {
             }
             notify(listener, 100, "Binärdatei erfolgreich wiederhergestellt.");
         } finally {
-            if (decoder != null) {
-                try { decoder.stop(); } catch (Exception ignored) { }
-                decoder.release();
-            }
-            extractor.release();
-            input.close();
-            if (store != null) {
-                store.close();
-            }
+            if (store != null) store.close();
             if (packedFile != null) {
                 //noinspection ResultOfMethodCallIgnored
                 packedFile.delete();
@@ -358,123 +226,23 @@ public final class VideoPipeline {
                 //noinspection ResultOfMethodCallIgnored
                 recoveredFile.delete();
             }
+            //noinspection ResultOfMethodCallIgnored
+            temporaryVideo.delete();
         }
     }
 
-    private static int awaitInputBuffer(MediaCodec encoder, MediaMuxer muxer,
-                                        MediaCodec.BufferInfo info, MuxerState state)
-            throws IOException {
-        long started = System.currentTimeMillis();
-        while (true) {
-            int index = encoder.dequeueInputBuffer(TIMEOUT_US);
-            if (index >= 0) {
-                return index;
+    private static int readFrame(InputStream input, byte[] frame) throws IOException {
+        int offset = 0;
+        while (offset < frame.length) {
+            int count = input.read(frame, offset, frame.length - offset);
+            if (count < 0) {
+                if (offset == 0) return -1;
+                throw new IOException("FFmpeg lieferte einen unvollständigen Videoframe.");
             }
-            drainAvailable(encoder, muxer, info, state);
-            if (System.currentTimeMillis() - started > 60_000L) {
-                throw new IOException("Zeitüberschreitung beim Video-Encoder.");
-            }
+            if (count == 0) continue;
+            offset += count;
         }
-    }
-
-    private static void startMuxerIfNeeded(MediaCodec encoder, MediaMuxer muxer,
-                                           MuxerState state) throws IOException {
-        if (state.started) {
-            throw new IOException("Unerwarteter Wechsel des Encoder-Formats.");
-        }
-        state.trackIndex = muxer.addTrack(encoder.getOutputFormat());
-        muxer.start();
-        state.started = true;
-    }
-
-    private static void drainAvailable(MediaCodec encoder, MediaMuxer muxer,
-                                       MediaCodec.BufferInfo info, MuxerState state)
-            throws IOException {
-        while (true) {
-            int result = encoder.dequeueOutputBuffer(info, 0);
-            if (result == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                break;
-            } else if (result == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                startMuxerIfNeeded(encoder, muxer, state);
-            } else if (result >= 0) {
-                ByteBuffer encoded = encoder.getOutputBuffer(result);
-                if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
-                    info.size = 0;
-                }
-                if (encoded != null && info.size > 0) {
-                    if (!state.started) {
-                        throw new IOException("Der Encoder lieferte Daten vor dem MP4-Format.");
-                    }
-                    encoded.position(info.offset);
-                    encoded.limit(info.offset + info.size);
-                    muxer.writeSampleData(state.trackIndex, encoded, info);
-                }
-                encoder.releaseOutputBuffer(result, false);
-            }
-        }
-    }
-
-    private static final class MuxerState {
-        boolean started;
-        int trackIndex = -1;
-    }
-
-    private static Bitmap imageToBitmap(Image image) throws IOException {
-        if (image.getFormat() != android.graphics.ImageFormat.YUV_420_888) {
-            throw new IOException("Nicht unterstütztes Decoder-Bildformat: " + image.getFormat());
-        }
-        Image.Plane[] planes = image.getPlanes();
-        if (planes.length < 3) {
-            throw new IOException("Der Decoder liefert keine drei YUV-Ebenen.");
-        }
-        Rect crop = image.getCropRect();
-        int width = crop.width();
-        int height = crop.height();
-        if (width <= 0 || height <= 0) {
-            throw new IOException("Leeres Decoder-Bild.");
-        }
-
-        ByteBuffer yBuffer = planes[0].getBuffer();
-        ByteBuffer uBuffer = planes[1].getBuffer();
-        ByteBuffer vBuffer = planes[2].getBuffer();
-        int yBase = yBuffer.position();
-        int uBase = uBuffer.position();
-        int vBase = vBuffer.position();
-        int[] pixels = new int[width * height];
-
-        for (int y = 0; y < height; y++) {
-            int sourceY = crop.top + y;
-            for (int x = 0; x < width; x++) {
-                int sourceX = crop.left + x;
-                int yi = yBase + sourceY * planes[0].getRowStride()
-                        + sourceX * planes[0].getPixelStride();
-                int ui = uBase + (sourceY / 2) * planes[1].getRowStride()
-                        + (sourceX / 2) * planes[1].getPixelStride();
-                int vi = vBase + (sourceY / 2) * planes[2].getRowStride()
-                        + (sourceX / 2) * planes[2].getPixelStride();
-                int yy = yBuffer.get(yi) & 0xFF;
-                int uu = uBuffer.get(ui) & 0xFF;
-                int vv = vBuffer.get(vi) & 0xFF;
-
-                int c = Math.max(0, yy - 16);
-                int d = uu - 128;
-                int e = vv - 128;
-                int red = clamp((298 * c + 409 * e + 128) >> 8);
-                int green = clamp((298 * c - 100 * d - 208 * e + 128) >> 8);
-                int blue = clamp((298 * c + 516 * d + 128) >> 8);
-                pixels[y * width + x] = 0xFF000000
-                        | (red << 16) | (green << 8) | blue;
-            }
-        }
-
-        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        bitmap.setPixels(pixels, 0, width, 0, 0, width, height);
-        Arrays.fill(pixels, 0);
-        return bitmap;
-    }
-
-    private static int clamp(int value) {
-        return value < 0 ? 0 : (value > 255 ? 255 : value);
+        return offset;
     }
 
     private static byte[] readLimited(InputStream input, int limit) throws IOException {

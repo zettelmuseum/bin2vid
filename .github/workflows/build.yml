@@ -2,8 +2,7 @@ name: Android build
 
 on:
   push:
-    branches: [main]
-  pull_request:
+    branches: [main, v5-prototype]
   workflow_dispatch:
 
 permissions:
@@ -21,6 +20,74 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Test native seeded artwork and quote renderer on Linux
+        run: |
+          set -eux
+          sudo apt-get update
+          sudo apt-get install -y fonts-dejavu-core
+          test -f /usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-function tools/native-artwork-test.cpp -o /tmp/bin2vid-native-artwork-test
+          /tmp/bin2vid-native-artwork-test
+
+      - name: Test shared native carrier core on Linux (no emulator)
+        run: |
+          set -eux
+          g++ -std=c++17 -O3 -Wall -Wextra -Werror tools/native-carrier-test.cpp -o /tmp/bin2vid-native-carrier-test
+          /tmp/bin2vid-native-carrier-test
+
+      - name: Test native Reed-Solomon error correction on Linux
+        run: |
+          set -eux
+          g++ -std=c++17 -O3 -Wall -Wextra -Werror tools/native-rs-test.cpp -o /tmp/bin2vid-native-rs-test
+          /tmp/bin2vid-native-rs-test
+
+
+      - name: Test native full packet codec on Linux
+        run: |
+          set -eux
+          g++ -std=c++17 -O3 -Wall -Wextra -Werror tools/native-packet-test.cpp -o /tmp/bin2vid-native-packet-test
+          /tmp/bin2vid-native-packet-test
+
+      - name: Test native carrier in direct 720p60 H.264 12 Mbit/s MP4
+        run: |
+          set -eux
+          if ! command -v ffmpeg >/dev/null 2>&1; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+          g++ -std=c++17 -O3 -Wall -Wextra -Werror tools/native-carrier-video-test.cpp -o /tmp/bin2vid-native-video-test
+          /tmp/bin2vid-native-video-test encode /tmp/bin2vid-carrier-720p60-input.yuv /tmp/bin2vid-carrier-symbols.bin
+          ffmpeg -y -v error -f rawvideo -pixel_format yuv420p -video_size 1280x720 -framerate 60 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -i /tmp/bin2vid-carrier-720p60-input.yuv -an -c:v libx264 -preset medium -profile:v high -level:v 3.2 -b:v 12M -minrate 12M -maxrate 12M -bufsize 24M -x264-params nal-hrd=cbr:force-cfr=1 -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-720p60-12m.mp4
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate,avg_frame_rate,field_order,color_range,color_space,color_transfer,color_primaries -of default=noprint_wrappers=1 /tmp/bin2vid-720p60-12m.mp4 | tee /tmp/bin2vid-720p60-12m.probe
+          grep -q '^codec_name=h264$' /tmp/bin2vid-720p60-12m.probe
+          grep -q '^width=1280$' /tmp/bin2vid-720p60-12m.probe
+          grep -q '^height=720$' /tmp/bin2vid-720p60-12m.probe
+          grep -q '^r_frame_rate=60/1$' /tmp/bin2vid-720p60-12m.probe
+          grep -q '^avg_frame_rate=60/1$' /tmp/bin2vid-720p60-12m.probe
+          grep -q '^field_order=progressive$' /tmp/bin2vid-720p60-12m.probe
+          grep -q '^color_range=tv$' /tmp/bin2vid-720p60-12m.probe
+          grep -q '^color_space=bt709$' /tmp/bin2vid-720p60-12m.probe
+          grep -q '^color_transfer=bt709$' /tmp/bin2vid-720p60-12m.probe
+          grep -q '^color_primaries=bt709$' /tmp/bin2vid-720p60-12m.probe
+          ffmpeg -y -v error -i /tmp/bin2vid-720p60-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt gray -f rawvideo /tmp/bin2vid-carrier-720p60-decoded.y
+          test "$(stat -c %s /tmp/bin2vid-carrier-720p60-decoded.y)" -eq "$((60 * 1280 * 720))"
+          /tmp/bin2vid-native-video-test verify /tmp/bin2vid-carrier-720p60-decoded.y /tmp/bin2vid-carrier-symbols.bin
+
+      - name: Test full native binary-video-binary at direct 720p60 H.264 12 Mbit/s
+        run: |
+          set -eux
+          g++ -std=c++17 -O3 -Wall -Wextra -Werror tools/native-pipeline-test.cpp -o /tmp/bin2vid-native-pipeline-test
+          /tmp/bin2vid-native-pipeline-test encode /tmp/bin2vid-720p60-pipeline-input.yuv /tmp/bin2vid-720p60-original.bin
+          ffmpeg -y -v error -f rawvideo -pixel_format yuv420p -video_size 1280x720 -framerate 60 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -i /tmp/bin2vid-720p60-pipeline-input.yuv -an -c:v libx264 -preset medium -profile:v high -level:v 3.2 -b:v 12M -minrate 12M -maxrate 12M -bufsize 24M -x264-params nal-hrd=cbr:force-cfr=1 -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-720p60-pipeline-12m.mp4
+          ffmpeg -y -v error -i /tmp/bin2vid-720p60-pipeline-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt gray -f rawvideo /tmp/bin2vid-720p60-pipeline-decoded.y
+          test "$(stat -c %s /tmp/bin2vid-720p60-pipeline-decoded.y)" -eq "$((60 * 1280 * 720))"
+          /tmp/bin2vid-native-pipeline-test verify /tmp/bin2vid-720p60-pipeline-decoded.y /tmp/bin2vid-720p60-original.bin
+
+      - name: Stress native packet roundtrip through second-generation 12 Mbit/s H.264
+        run: |
+          set -eux
+          ffmpeg -y -v error -i /tmp/bin2vid-720p60-pipeline-12m.mp4 -map 0:v:0 -an -c:v libx264 -preset medium -profile:v high -level:v 3.2 -b:v 12M -maxrate 12M -bufsize 24M -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-720p60-recompressed-12m.mp4
+          ffmpeg -y -v error -i /tmp/bin2vid-720p60-recompressed-12m.mp4 -map 0:v:0 -fps_mode passthrough -pix_fmt gray -f rawvideo /tmp/bin2vid-720p60-recompressed-decoded.y
+          test "$(stat -c %s /tmp/bin2vid-720p60-recompressed-decoded.y)" -eq "$((60 * 1280 * 720))"
+          /tmp/bin2vid-native-pipeline-test verify /tmp/bin2vid-720p60-recompressed-decoded.y /tmp/bin2vid-720p60-original.bin
+
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
@@ -32,18 +99,39 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      # Cache only the Android build toolchain. Native end-to-end media tests run on Linux.
+      - name: Cache Android SDK packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/platforms/android-35
+            ${{ env.ANDROID_HOME }}/build-tools/35.0.0
+            ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+            ${{ env.ANDROID_HOME }}/cmake/3.22.1
+            ${{ env.ANDROID_HOME }}/platform-tools
+          key: android-sdk-35-ndk27-cmake322-${{ runner.os }}-v2
+          restore-keys: |
+            android-sdk-35-ndk27-cmake322-${{ runner.os }}-
 
-      - name: Cache Gradle
+      - name: Install Android SDK packages (cache-aware)
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1" "platform-tools"
+
+
+      # Gradle cache contains Maven dependencies, transforms, native build dependencies,
+      # wrapper distributions and the pinned Gradle 8.9 installation.
+      - name: Cache Gradle, Maven dependencies and Gradle distribution
         uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
+            ~/.gradle/wrapper/dists
             ~/.gradle/notifications
             /tmp/gradle-8.9
-          key: gradle-8.9-${{ runner.os }}-${{ hashFiles('**/*.gradle') }}
+          key: gradle-8.9-android35-${{ runner.os }}-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', 'gradle.properties', 'app/src/main/cpp/CMakeLists.txt') }}
           restore-keys: |
+            gradle-8.9-android35-${{ runner.os }}-
             gradle-8.9-${{ runner.os }}-
 
       - name: Install Gradle
@@ -54,9 +142,59 @@ jobs:
             rm /tmp/gradle-8.9.zip
           fi
 
-      - name: Test and build APK with arm64 native frame encoder
+      - name: Reassemble and verify pinned static Android FFmpeg
         run: |
-          /tmp/gradle-8.9/bin/gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug
+          set -eux
+          cat tools/ffmpeg-parts/part-* > /tmp/bin2vid-ffmpeg.zip
+          test "$(git hash-object /tmp/bin2vid-ffmpeg.zip)" = "4b357c06909ba721dd35d45536ba21cd650f9cf7"
+          rm -rf /tmp/bin2vid-ffmpeg
+          mkdir -p /tmp/bin2vid-ffmpeg
+          unzip -q /tmp/bin2vid-ffmpeg.zip -d /tmp/bin2vid-ffmpeg
+          mapfile -t FFMPEG_CANDIDATES < <(find /tmp/bin2vid-ffmpeg -type f -name ffmpeg -print)
+          test "${#FFMPEG_CANDIDATES[@]}" -eq 1
+          FFMPEG_BIN="${FFMPEG_CANDIDATES[0]}"
+          readelf -h "$FFMPEG_BIN" | grep -Eq 'Class:[[:space:]]+ELF64'
+          readelf -h "$FFMPEG_BIN" | grep -Eq 'Machine:[[:space:]]+AArch64'
+          strings "$FFMPEG_BIN" | grep -q "libx264"
+          readelf -lW "$FFMPEG_BIN" | awk '$1 == "LOAD" { print $NF }'
+          ! readelf -d "$FFMPEG_BIN" | grep -q NEEDED
+          ! readelf -l "$FFMPEG_BIN" | grep -q INTERP
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          install -m 755 "$FFMPEG_BIN" app/src/main/jniLibs/arm64-v8a/libffmpeg.so
+          sha256sum app/src/main/jniLibs/arm64-v8a/libffmpeg.so
+
+      - name: Build ARM64 APK for the Poco M5
+        run: /tmp/gradle-8.9/bin/gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Verify APK contents and 16 KiB native alignment
+        run: |
+          set -eux
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          ZIPALIGN="$ANDROID_HOME/build-tools/35.0.0/zipalign"
+          "$ZIPALIGN" -c -P 16 4 "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -Eq 'android:extractNativeLibs.*0xffffffff'
+          rm -rf /tmp/bin2vid-apk-check
+          mkdir -p /tmp/bin2vid-apk-check
+          unzip -oq "$APK" 'lib/arm64-v8a/*.so' -d /tmp/bin2vid-apk-check
+          test -f /tmp/bin2vid-apk-check/lib/arm64-v8a/libbin2vid.so
+          test -f /tmp/bin2vid-apk-check/lib/arm64-v8a/libffmpeg.so
+          JNI_SYMBOLS=(
+            Java_de_zettelmuseum_bin2vid_NativeArtwork_nativePrepareBase
+            Java_de_zettelmuseum_bin2vid_NativeArtwork_nativeRenderReference
+            Java_de_zettelmuseum_bin2vid_NativeArtwork_nativeRenderBootstrap
+            Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWrite
+            Java_de_zettelmuseum_bin2vid_NativeFrameWriter_nativeWriteRaw
+          )
+          for SYMBOL in "${JNI_SYMBOLS[@]}"; do
+            readelf -Ws /tmp/bin2vid-apk-check/lib/arm64-v8a/libbin2vid.so | grep -q "$SYMBOL"
+          done
+          for LIB in /tmp/bin2vid-apk-check/lib/arm64-v8a/*.so; do
+            mapfile -t LOAD_ALIGNMENTS < <(readelf -lW "$LIB" | awk '$1 == "LOAD" { print $NF }')
+            test "${#LOAD_ALIGNMENTS[@]}" -gt 0
+            for ALIGNMENT in "${LOAD_ALIGNMENTS[@]}"; do
+              test "$((ALIGNMENT))" -ge 16384
+            done
+          done
 
       - name: Delete previous APK artifacts
         uses: actions/github-script@v7
@@ -80,6 +218,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: bin2vid-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error
           retention-days: 3

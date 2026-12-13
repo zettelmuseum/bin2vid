@@ -12,8 +12,7 @@ final class NativeFrameWriter {
 
     private NativeFrameWriter() { }
 
-    static void write(Image image, byte[] baseY, byte[] remainder,
-                      byte[] baseU, byte[] baseV, int[] symbols) throws IOException {
+    static void write(Image image, byte[] packedBase, int[] symbols) throws IOException {
         Image.Plane[] planes = image.getPlanes();
         if (planes.length < 3) {
             throw new IOException("Der Video-Encoder liefert keine drei YUV-Ebenen.");
@@ -30,12 +29,18 @@ final class NativeFrameWriter {
         nativeWrite(yBuffer, yBuffer.position(), y.getRowStride(), y.getPixelStride(),
                 uBuffer, uBuffer.position(), u.getRowStride(), u.getPixelStride(),
                 vBuffer, vBuffer.position(), v.getRowStride(), v.getPixelStride(),
-                baseY, remainder, baseU, baseV, symbols);
+                packedBase, symbols);
     }
+
+    static void writeRaw(byte[] yuv, byte[] packedBase, int[] symbols) throws IOException {
+        nativeWriteRaw(yuv, packedBase, symbols);
+    }
+
+    private static native void nativeWriteRaw(byte[] yuv, byte[] packedBase, int[] symbols);
 
     private static native void nativeWrite(
             ByteBuffer y, int yPosition, int yRowStride, int yPixelStride,
             ByteBuffer u, int uPosition, int uRowStride, int uPixelStride,
             ByteBuffer v, int vPosition, int vRowStride, int vPixelStride,
-            byte[] baseY, byte[] remainder, byte[] baseU, byte[] baseV, int[] symbols);
+            byte[] packedBase, int[] symbols);
 }
