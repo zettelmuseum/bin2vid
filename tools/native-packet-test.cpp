@@ -22,7 +22,7 @@ int main() {
         std::fputs("FAIL: pristine native packet roundtrip\n",stderr); return 1;
     }
     for(int word=0;word<kPacketWordsPerFrame;++word) {
-        for(int e=0;e<37;++e) {
+        for(int e=0;e<48;++e) {
             const int byte_index=(e*13+word*7)%kPacketCodewordBytes;
             const int bit_index = byte_index * 8;
             const int symbol_index = bit_index / kPacketBitsPerSymbol;
@@ -46,7 +46,7 @@ int main() {
             || last_decoded.header.payload_length!=tail.size()) {
         std::fputs("FAIL: native partial-frame roundtrip\n",stderr); return 1;
     }
-    std::printf("PASS: native packet codec: %zu bytes; RS(255,180), 18-way distributed header; correction through 37 byte errors/word\n",
+    std::printf("PASS: native packet codec: %zu bytes; RS(255,159), 18-way distributed header; correction through 48 byte errors/word\n",
             source.size());
     return 0;
 }

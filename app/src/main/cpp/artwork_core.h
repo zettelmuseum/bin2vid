@@ -291,7 +291,7 @@ inline std::vector<uint32_t> render_artwork(const std::string& quote,
         int green = static_cast<int>((pixel >> 8) & 255);
         int blue = static_cast<int>(pixel & 255);
         const int luma = artwork_gray709(red, green, blue);
-        const int target = std::max(76, std::min(179, luma));
+        const int target = std::max(86, std::min(169, luma));
         if (target != luma) {
             const int delta = target - luma;
             red = std::max(0, std::min(255, red + delta));

@@ -16,8 +16,8 @@ public final class FramePacketCodec {
     public static final int PILOT_CELLS = 64;
     public static final int DATA_START =
             PILOT_CELLS + HEADER_SYMBOLS * HEADER_REPETITIONS;
-    public static final int DATA_BYTES_PER_WORD = 180;
-    public static final int PARITY_BYTES = 75;
+    public static final int DATA_BYTES_PER_WORD = 159;
+    public static final int PARITY_BYTES = 96;
     public static final int CODEWORD_BYTES = DATA_BYTES_PER_WORD + PARITY_BYTES;
     public static final int WORDS_PER_FRAME = 34;
     public static final int CODEWORD_SYMBOLS = CODEWORD_BYTES * 8 / SYMBOL_BITS;
