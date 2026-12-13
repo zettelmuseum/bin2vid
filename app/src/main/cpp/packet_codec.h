@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -20,6 +21,7 @@ constexpr int kPacketDataBytesPerWord = 184;
 constexpr int kPacketParityBytes = 71;
 constexpr int kPacketCodewordBytes = 255;
 constexpr int kPacketWordsPerFrame = 34;
+constexpr int kPacketErasureBytesPerWord = 61;
 constexpr int kPacketCodewordSymbols = kPacketCodewordBytes * 8 / kPacketBitsPerSymbol;
 constexpr int kPacketPayloadBytes = kPacketDataBytesPerWord * kPacketWordsPerFrame;
 constexpr int kPacketMaxQuoteBytes = 72;
@@ -180,7 +182,8 @@ inline PacketHeader decode_packet_header(const std::array<int32_t,kPacketCells>&
     m.quote.assign(reinterpret_cast<const char*>(h.data()+41),quote_length);
     return m;
 }
-inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>& symbols) {
+inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>& symbols,
+                                         const float* confidence = nullptr) {
     DecodedPacket result;
     result.header=decode_packet_header(symbols);
     std::vector<uint8_t> full(kPacketPayloadBytes,0);
@@ -195,7 +198,32 @@ inline DecodedPacket decode_packet_frame(const std::array<int32_t,kPacketCells>&
                 code[bit_index / 8] |= static_cast<uint8_t>(decoded_bit << (7 - bit_index % 8));
             }
         }
-        ReedSolomon256::decode(code,kPacketParityBytes);
+        if (confidence == nullptr) {
+            ReedSolomon256::decode(code,kPacketParityBytes);
+        } else {
+            std::vector<std::pair<float, int>> quality;
+            quality.reserve(kPacketCodewordBytes);
+            for (int byte_index = 0; byte_index < kPacketCodewordBytes; ++byte_index) {
+                float score = std::numeric_limits<float>::max();
+                for (int bit = 0; bit < 8; ++bit) {
+                    const int bit_index = byte_index * 8 + bit;
+                    const int symbol_index = bit_index / kPacketBitsPerSymbol;
+                    const int channel = 5 - (bit_index % kPacketBitsPerSymbol);
+                    const int cell = packet_cell_position(
+                            kPacketDataStart + symbol_index * kPacketWordsPerFrame + word);
+                    score = std::min(score, confidence[cell * kPacketBitsPerSymbol + channel]);
+                }
+                quality.emplace_back(score, byte_index);
+            }
+            std::partial_sort(quality.begin(),
+                    quality.begin() + kPacketErasureBytesPerWord, quality.end(),
+                    [](const auto& a, const auto& b) { return a.first < b.first; });
+            std::vector<int> erasures;
+            erasures.reserve(kPacketErasureBytesPerWord);
+            for (int i = 0; i < kPacketErasureBytesPerWord; ++i)
+                erasures.push_back(quality[i].second);
+            ReedSolomon256::decode_with_erasures(code, kPacketParityBytes, erasures);
+        }
         std::copy_n(code.begin(),kPacketDataBytesPerWord,full.begin()+word*kPacketDataBytesPerWord);
     }
     result.payload.assign(full.begin(),full.begin()+result.header.payload_length);
