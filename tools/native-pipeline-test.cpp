@@ -93,6 +93,32 @@ int main(int argc, char** argv) {
             }
             const auto symbols = sample_luma(decoded_y.data(), kWidth,
                     reference.data(), kWidth, kCells);
+            PacketHeader expected_header;
+            expected_header.sequence = sequence;
+            expected_header.total_frames = kFrames;
+            expected_header.original_length = static_cast<int32_t>(source.size());
+            expected_header.packed_length = static_cast<int32_t>(source.size());
+            expected_header.file_crc = packet_crc32(source.data(), source.size());
+            expected_header.visual_seed = visual_seed;
+            expected_header.quote = quote;
+            const size_t expected_offset = static_cast<size_t>(sequence) * kPacketPayloadBytes;
+            const auto expected_symbols = encode_packet_frame(expected_header, source,
+                    expected_offset, kPacketPayloadBytes);
+            int worst_byte_errors = 0;
+            int worst_word = -1;
+            for (int word = 0; word < kPacketWordsPerFrame; ++word) {
+                int byte_errors = 0;
+                for (int n = 0; n < kPacketCodewordBytes; ++n) {
+                    const int high = kPacketDataStart + (2 * n) * kPacketWordsPerFrame + word;
+                    const int low = high + kPacketWordsPerFrame;
+                    if (symbols[high] != expected_symbols[high]
+                            || symbols[low] != expected_symbols[low]) ++byte_errors;
+                }
+                if (byte_errors > worst_byte_errors) {
+                    worst_byte_errors = byte_errors;
+                    worst_word = word;
+                }
+            }
             try {
                 const auto packet = decode_packet_frame(symbols);
                 if (packet.header.sequence != sequence
@@ -104,8 +130,8 @@ int main(int argc, char** argv) {
                 }
                 recovered.insert(recovered.end(), packet.payload.begin(), packet.payload.end());
             } catch (const std::exception& error) {
-                std::fprintf(stderr, "frame %d packet decode failed: %s\\n",
-                        sequence, error.what());
+                std::fprintf(stderr, "frame %d packet decode failed: %s; worst RS word %d has %d/255 byte errors (limit 16)\\n",
+                        sequence, error.what(), worst_word, worst_byte_errors);
                 return 1;
             }
         }
