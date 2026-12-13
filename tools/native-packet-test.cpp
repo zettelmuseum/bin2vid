@@ -31,7 +31,7 @@ int main() {
                     ^= 1 << symbol_bit;
         }
     }
-    for(int copy=0;copy<8;++copy)
+    for(int copy=0;copy<1;++copy)
         for(int n=0;n<kPacketHeaderSymbols;++n)
             symbols[packet_cell_position(kPacketPilotCells+copy*kPacketHeaderSymbols+n)]^=63;
     decoded=decode_packet_frame(symbols);
@@ -46,7 +46,7 @@ int main() {
             || last_decoded.header.payload_length!=tail.size()) {
         std::fputs("FAIL: native partial-frame roundtrip\n",stderr); return 1;
     }
-    std::printf("PASS: native packet codec: %zu bytes; RS(255,191), six-bit cells; correction through 32 byte errors/word\n",
+    std::printf("PASS: native packet codec: %zu bytes; RS(255,191), 18-way distributed header; correction through 32 byte errors/word\n",
             source.size());
     return 0;
 }

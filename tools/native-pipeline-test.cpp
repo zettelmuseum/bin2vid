@@ -106,32 +106,35 @@ int main(int argc, char** argv) {
                     decoded_y.data(), kWidth, kCells);
             int damaged_header_symbols = 0;
             for (int copy = 0; copy < kPacketHeaderCopies; ++copy) {
-                for (int n = 0; n < kPacketHeaderSymbols; ++n) {
+                for (int bit_index = 0; bit_index < kPacketHeaderSymbols; ++bit_index) {
                     const int cell = packet_cell_position(
-                            kPacketPilotCells + copy * kPacketHeaderSymbols + n);
+                            kPacketPilotCells + copy * kPacketHeaderSymbols + bit_index);
                     if (bootstrap_symbols[cell] != expected_symbols[cell])
                         ++damaged_header_symbols;
                 }
             }
             int wrong_header_votes = 0;
-            int worst_wrong_copies = 0;
+            int worst_wrong_measurements = 0;
             int worst_bit_index = -1;
             for (int bit_index = 0; bit_index < kPacketHeaderBytes * 8; ++bit_index) {
-                const int symbol_index = bit_index / kPacketBitsPerSymbol;
-                const int symbol_bit = 5 - bit_index % kPacketBitsPerSymbol;
                 int ones = 0;
+                int wrong_measurements = 0;
                 for (int copy = 0; copy < kPacketHeaderCopies; ++copy) {
                     const int cell = packet_cell_position(
-                            kPacketPilotCells + copy * kPacketHeaderSymbols + symbol_index);
-                    ones += (bootstrap_symbols[cell] >> symbol_bit) & 1;
+                            kPacketPilotCells + copy * kPacketHeaderSymbols + bit_index);
+                    const int expected_bit = expected_symbols[cell] & 1;
+                    for (int channel = 0; channel < kPacketBitsPerSymbol; ++channel) {
+                        const int observed_bit = (bootstrap_symbols[cell] >> channel) & 1;
+                        ones += observed_bit;
+                        if (observed_bit != expected_bit) ++wrong_measurements;
+                    }
                 }
-                const int expected_cell = packet_cell_position(
-                        kPacketPilotCells + symbol_index);
-                const int expected_bit = (expected_symbols[expected_cell] >> symbol_bit) & 1;
-                const int majority_bit = ones >= kPacketHeaderCopies / 2 + 1 ? 1 : 0;
-                const int wrong_copies = expected_bit ? (kPacketHeaderCopies - ones) : ones;
-                if (wrong_copies > worst_wrong_copies) {
-                    worst_wrong_copies = wrong_copies;
+                const int expected_cell = packet_cell_position(kPacketPilotCells + bit_index);
+                const int expected_bit = expected_symbols[expected_cell] & 1;
+                const int majority_bit =
+                        ones >= (kPacketHeaderCopies * kPacketBitsPerSymbol) / 2 + 1 ? 1 : 0;
+                if (wrong_measurements > worst_wrong_measurements) {
+                    worst_wrong_measurements = wrong_measurements;
                     worst_bit_index = bit_index;
                 }
                 if (majority_bit != expected_bit) ++wrong_header_votes;
@@ -150,8 +153,9 @@ int main(int argc, char** argv) {
                         sequence, error.what(), damaged_header_symbols,
                         kPacketHeaderCopies * kPacketHeaderSymbols,
                         wrong_header_votes, kPacketHeaderBytes * 8);
-                std::fprintf(stderr, "worst header bit %d has %d/%d wrong copies\\n",
-                        worst_bit_index, worst_wrong_copies, kPacketHeaderCopies);
+                std::fprintf(stderr, "worst header bit %d has %d/%d wrong carrier measurements\\n",
+                        worst_bit_index, worst_wrong_measurements,
+                        kPacketHeaderCopies * kPacketBitsPerSymbol);
                 return 1;
             }
             const auto symbols = sample_luma(decoded_y.data(), kWidth,

@@ -12,14 +12,14 @@ namespace bin2vid {
 constexpr int kPacketCells = 160 * 90;
 constexpr int kPacketHeaderBytes = 113;
 constexpr int kPacketBitsPerSymbol = 6;
-constexpr int kPacketHeaderSymbols = (kPacketHeaderBytes * 8 + kPacketBitsPerSymbol - 1) / kPacketBitsPerSymbol;
-constexpr int kPacketHeaderCopies = 17;
+constexpr int kPacketHeaderSymbols = kPacketHeaderBytes * 8;
+constexpr int kPacketHeaderCopies = 3;
 constexpr int kPacketPilotCells = 64;
 constexpr int kPacketDataStart = kPacketPilotCells + kPacketHeaderSymbols * kPacketHeaderCopies;
 constexpr int kPacketDataBytesPerWord = 191;
 constexpr int kPacketParityBytes = 64;
 constexpr int kPacketCodewordBytes = 255;
-constexpr int kPacketWordsPerFrame = 34;
+constexpr int kPacketWordsPerFrame = 33;
 constexpr int kPacketCodewordSymbols = kPacketCodewordBytes * 8 / kPacketBitsPerSymbol;
 constexpr int kPacketPayloadBytes = kPacketDataBytesPerWord * kPacketWordsPerFrame;
 constexpr int kPacketMaxQuoteBytes = 72;
@@ -124,15 +124,10 @@ inline std::array<int32_t, kPacketCells> encode_packet_frame(
         symbols[i]=static_cast<int32_t>(packet_pilot_symbol(
                 static_cast<uint32_t>(i) + static_cast<uint32_t>(metadata.sequence)*17u));
     for (int copy=0;copy<kPacketHeaderCopies;++copy) {
-        for (int n=0;n<kPacketHeaderSymbols;++n) {
-            int value = 0;
-            for (int bit = 0; bit < kPacketBitsPerSymbol; ++bit) {
-                const int bit_index = n * kPacketBitsPerSymbol + bit;
-                value <<= 1;
-                if (bit_index < kPacketHeaderBytes * 8)
-                    value |= (header[bit_index / 8] >> (7 - bit_index % 8)) & 1;
-            }
-            symbols[packet_cell_position(kPacketPilotCells+copy*kPacketHeaderSymbols+n)]=value;
+        for (int bit_index=0;bit_index<kPacketHeaderSymbols;++bit_index) {
+            const int bit = (header[bit_index / 8] >> (7 - bit_index % 8)) & 1;
+            symbols[packet_cell_position(kPacketPilotCells
+                    + copy * kPacketHeaderSymbols + bit_index)] = bit ? 63 : 0;
         }
     }
     for (int word=0;word<kPacketWordsPerFrame;++word) {
@@ -155,15 +150,14 @@ inline std::array<int32_t, kPacketCells> encode_packet_frame(
 inline PacketHeader decode_packet_header(const std::array<int32_t,kPacketCells>& symbols) {
     std::array<uint8_t,kPacketHeaderBytes> h{};
     for (int bit_index=0;bit_index<kPacketHeaderBytes*8;++bit_index) {
-        const int symbol_index = bit_index / kPacketBitsPerSymbol;
-        const int symbol_bit = 5 - (bit_index % kPacketBitsPerSymbol);
         int ones = 0;
         for (int copy=0;copy<kPacketHeaderCopies;++copy) {
-            const uint32_t value = static_cast<uint32_t>(
-                    symbols[packet_cell_position(kPacketPilotCells+copy*kPacketHeaderSymbols+symbol_index)]);
-            ones += (value >> symbol_bit) & 1u;
+            const uint32_t value = static_cast<uint32_t>(symbols[packet_cell_position(
+                    kPacketPilotCells + copy * kPacketHeaderSymbols + bit_index)]);
+            for (int channel=0;channel<kPacketBitsPerSymbol;++channel)
+                ones += (value >> channel) & 1u;
         }
-        if (ones >= kPacketHeaderCopies / 2 + 1)
+        if (ones >= (kPacketHeaderCopies * kPacketBitsPerSymbol) / 2 + 1)
             h[bit_index / 8] |= static_cast<uint8_t>(1u << (7 - bit_index % 8));
     }
     if (h[0]!='B'||h[1]!='2'||h[2]!='V'||h[3]!='2'||h[4]!=7)

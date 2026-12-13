@@ -11,15 +11,15 @@ public final class FramePacketCodec {
     public static final int CELL_COUNT = GRID_WIDTH * GRID_HEIGHT;
     public static final int HEADER_BYTES = 113;
     public static final int SYMBOL_BITS = 6;
-    public static final int HEADER_SYMBOLS = (HEADER_BYTES * 8 + SYMBOL_BITS - 1) / SYMBOL_BITS;
-    public static final int HEADER_REPETITIONS = 17;
+    public static final int HEADER_SYMBOLS = HEADER_BYTES * 8;
+    public static final int HEADER_REPETITIONS = 3;
     public static final int PILOT_CELLS = 64;
     public static final int DATA_START =
             PILOT_CELLS + HEADER_SYMBOLS * HEADER_REPETITIONS;
     public static final int DATA_BYTES_PER_WORD = 191;
     public static final int PARITY_BYTES = 64;
     public static final int CODEWORD_BYTES = DATA_BYTES_PER_WORD + PARITY_BYTES;
-    public static final int WORDS_PER_FRAME = 34;
+    public static final int WORDS_PER_FRAME = 33;
     public static final int CODEWORD_SYMBOLS = CODEWORD_BYTES * 8 / SYMBOL_BITS;
     public static final int PAYLOAD_BYTES_PER_FRAME = DATA_BYTES_PER_WORD * WORDS_PER_FRAME;
     public static final int UNIQUE_FRAME_COPIES = 1;
@@ -124,14 +124,15 @@ public final class FramePacketCodec {
     private static byte[] decodeHeaderBytes(int[] symbols, int headerBytes) {
         byte[] header = new byte[headerBytes];
         for (int bitIndex = 0; bitIndex < headerBytes * 8; bitIndex++) {
-            int symbolIndex = bitIndex / SYMBOL_BITS;
-            int symbolBit = 5 - (bitIndex % SYMBOL_BITS);
             int ones = 0;
             for (int copy = 0; copy < HEADER_REPETITIONS; copy++) {
-                int index = cellPosition(PILOT_CELLS + copy * HEADER_SYMBOLS + symbolIndex);
-                ones += (symbols[index] >>> symbolBit) & 1;
+                int index = cellPosition(PILOT_CELLS + copy * HEADER_SYMBOLS + bitIndex);
+                int value = symbols[index];
+                for (int channel = 0; channel < SYMBOL_BITS; channel++) {
+                    ones += (value >>> channel) & 1;
+                }
             }
-            if (ones >= HEADER_REPETITIONS / 2 + 1) {
+            if (ones >= (HEADER_REPETITIONS * SYMBOL_BITS) / 2 + 1) {
                 header[bitIndex / 8] |= (byte) (1 << (7 - bitIndex % 8));
             }
         }
@@ -183,36 +184,17 @@ public final class FramePacketCodec {
         return cellPosition(PILOT_CELLS + copy * HEADER_SYMBOLS + symbolIndex);
     }
 
-    public static int codewordCellPosition(int word, int nibbleIndex) {
+    public static int codewordCellPosition(int word, int symbolIndex) {
         if (word < 0 || word >= WORDS_PER_FRAME
-                || nibbleIndex < 0 || nibbleIndex >= CODEWORD_SYMBOLS) {
+                || symbolIndex < 0 || symbolIndex >= CODEWORD_SYMBOLS) {
             throw new IllegalArgumentException("Codeword position out of range");
         }
-        return cellPosition(DATA_START + nibbleIndex * WORDS_PER_FRAME + word);
+        return cellPosition(DATA_START + symbolIndex * WORDS_PER_FRAME + word);
     }
 
     public static int pilotSymbol(int index) {
         int value = index * 1103515245 + 12345;
         return (value >>> 26) & 0x3F;
-    }
-
-    private static byte[] readFirstCopy(int[] symbols, int byteCount) {
-        byte[] result = new byte[byteCount];
-        for (int i = 0; i < byteCount * 2; i++) {
-            int value = symbols[cellPosition(PILOT_CELLS + i)] & 0x0F;
-            if ((i & 1) == 0) result[i / 2] = (byte) (value << 4);
-            else result[i / 2] |= (byte) value;
-        }
-        return result;
-    }
-
-    private static int[] bytesToNibbles(byte[] bytes) {
-        int[] result = new int[bytes.length * 2];
-        for (int i = 0; i < bytes.length; i++) {
-            result[i * 2] = (bytes[i] >>> 4) & 0x0F;
-            result[i * 2 + 1] = bytes[i] & 0x0F;
-        }
-        return result;
     }
 
     private static int headerCrc(byte[] header) {
