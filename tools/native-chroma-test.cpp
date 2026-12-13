@@ -44,7 +44,7 @@ int main(int argc, char** argv) {
     if ((argc < 4 || argc > 7) || (std::strcmp(argv[1], "encode") != 0
             && std::strcmp(argv[1], "verify") != 0)) {
         std::fprintf(stderr,
-                "usage: %s encode|verify yuv420-video symbols.bin [amplitude] [carrier-set-0-or-1]\n", argv[0]);
+                "usage: %s encode|verify yuv420-video symbols.bin [amplitude] [carrier-set-0-or-1] [repeat-frames]\n", argv[0]);
         return 2;
     }
     const bool encode = std::strcmp(argv[1], "encode") == 0;
@@ -72,8 +72,8 @@ int main(int argc, char** argv) {
     if (argc >= 7) {
         char* end = nullptr;
         const long value = std::strtol(argv[6], &end, 10);
-        if (end == argv[6] || *end != '\\0' || value < 1 || value > 8) {
-            std::fprintf(stderr, "repeat-frames must be between 1 and 8\\n");
+        if (end == argv[6] || *end != '\0' || value < 1 || value > 8) {
+            std::fprintf(stderr, "repeat-frames must be between 1 and 8\n");
             return 2;
         }
         repeat_frames = static_cast<int>(value);
@@ -169,7 +169,7 @@ int main(int argc, char** argv) {
     if (encode) {
         const double chroma_samples = static_cast<double>(kFrames)
                 * 2.0 * kChromaSize;
-        std::printf("Encoded synthetic chroma channel: set=%d amplitude=%.1f; %d bits/cell, %d cells/frame, "
+        std::printf("Encoded synthetic chroma channel: set=%d amplitude=%.1f repeat=%d; %d bits/cell, %d cells/frame, "
                 "%d fps; gross capacity %.0f bit/s (%.0f byte/s).\n",
                 carrier_set, amplitude, repeat_frames, kChromaCarriers * 2, kChromaCells,
                 kFrames, static_cast<double>(kChromaCells)
