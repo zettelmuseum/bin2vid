@@ -130,7 +130,8 @@ inline std::array<int32_t, kPacketCells> encode_packet_frame(
         for (int bit_index=0;bit_index<kPacketHeaderSymbols;++bit_index) {
             const int bit = (header[bit_index / 8] >> (7 - bit_index % 8)) & 1;
             symbols[packet_cell_position(kPacketPilotCells
-                    + copy * kPacketHeaderSymbols + bit_index)] = bit ? 63 : 0;
+                    + copy * kPacketHeaderSymbols + bit_index)] = bit
+                    ? ((1u << kPacketBitsPerSymbol) - 1u) : 0;
         }
     }
     for (int word=0;word<kPacketWordsPerFrame;++word) {

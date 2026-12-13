@@ -69,7 +69,7 @@ int main() {
     std::vector<uint8_t> embedded = y;
     std::vector<int32_t> symbols(bin2vid::kCells);
     for (int i = 0; i < bin2vid::kCells; ++i)
-        symbols[static_cast<size_t>(i)] = (i * 13 + (i >> 4) + 7) & 63;
+        symbols[static_cast<size_t>(i)] = (i * 13 + (i >> 4) + 7) & ((1 << bin2vid::kBitsPerCell) - 1);
     bin2vid::write_luma(embedded.data(), bin2vid::kWidth, 1,
             y.data(), symbols.data());
     const auto decoded = bin2vid::sample_luma(embedded.data(), bin2vid::kWidth,
@@ -80,7 +80,7 @@ int main() {
             return 1;
         }
     }
-    std::printf("PASS: native artwork deterministic and unique; YUV planes and all %d artwork-backed carrier cells round-trip\n",
+    std::printf("PASS: native artwork deterministic and unique; YUV planes and all %d eleven-bit artwork-backed carrier cells round-trip\n",
             bin2vid::kCells);
     return 0;
 }

@@ -25,7 +25,7 @@ int main() {
         state ^= state << 13;
         state ^= state >> 17;
         state ^= state << 5;
-        symbols[i] = static_cast<int32_t>((state >> 8) & 63u);
+        symbols[i] = static_cast<int32_t>((state >> 8) & ((1u << kBitsPerCell) - 1u));
     }
 
     write_luma(encoded.data(), kWidth, 1, reference.data(), symbols.data());

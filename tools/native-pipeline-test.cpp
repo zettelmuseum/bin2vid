@@ -10,7 +10,7 @@
 #include <vector>
 
 namespace {
-constexpr int kFrames = 24;
+constexpr int kFrames = 60;
 uint32_t next_random(uint32_t& s) {
     s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s;
 }
@@ -18,10 +18,10 @@ void make_reference(std::vector<uint8_t>& reference,
                     const std::vector<uint32_t>& artwork) {
     for (size_t i = 0; i < artwork.size(); ++i) {
         const uint32_t pixel = artwork[i];
-        reference[i] = static_cast<uint8_t>(
-                (77 * ((pixel >> 16) & 255)
-                + 150 * ((pixel >> 8) & 255)
-                + 29 * (pixel & 255)) >> 8);
+        reference[i] = artwork_gray709(
+                static_cast<int>((pixel >> 16) & 255),
+                static_cast<int>((pixel >> 8) & 255),
+                static_cast<int>(pixel & 255));
     }
 }
 bool write_all(FILE* f, const void* data, size_t size) {
@@ -168,7 +168,7 @@ int main(int argc, char** argv) {
                     const int cell = packet_cell_position(
                             kPacketDataStart + symbol_index * kPacketWordsPerFrame + word);
                     const uint32_t difference = static_cast<uint32_t>(
-                            symbols[cell] ^ expected_symbols[cell]) & 63u;
+                            symbols[cell] ^ expected_symbols[cell]) & ((1u << kPacketBitsPerSymbol) - 1u);
                     for (int channel = 0; channel < kPacketBitsPerSymbol; ++channel)
                         if ((difference >> channel) & 1u) ++carrier_channel_errors[channel];
                 }
@@ -183,7 +183,7 @@ int main(int argc, char** argv) {
                     for (int bit = 0; bit < 8; ++bit) {
                         const int bit_index = n * 8 + bit;
                         const int symbol_index = bit_index / kPacketBitsPerSymbol;
-                        const int symbol_bit = 5 - bit_index % kPacketBitsPerSymbol;
+                        const int symbol_bit = kPacketBitsPerSymbol - 1 - bit_index % kPacketBitsPerSymbol;
                         const int cell = packet_cell_position(
                                 kPacketDataStart + symbol_index * kPacketWordsPerFrame + word);
                         actual_byte = static_cast<uint8_t>((actual_byte << 1)
@@ -208,7 +208,7 @@ int main(int argc, char** argv) {
                 for (int bit = 0; bit < 8; ++bit) {
                     const int bit_index = byte_index * 8 + bit;
                     const int symbol_index = bit_index / kPacketBitsPerSymbol;
-                    const int channel = 5 - (bit_index % kPacketBitsPerSymbol);
+                    const int channel = kPacketBitsPerSymbol - 1 - (bit_index % kPacketBitsPerSymbol);
                     const int cell = packet_cell_position(
                             kPacketDataStart + symbol_index * kPacketWordsPerFrame + worst_word);
                     score = std::min(score, confidence[cell * kPacketBitsPerSymbol + channel]);
@@ -224,7 +224,7 @@ int main(int argc, char** argv) {
                 for (int bit = 0; bit < 8; ++bit) {
                     const int bit_index = n * 8 + bit;
                     const int symbol_index = bit_index / kPacketBitsPerSymbol;
-                    const int channel = 5 - bit_index % kPacketBitsPerSymbol;
+                    const int channel = kPacketBitsPerSymbol - 1 - bit_index % kPacketBitsPerSymbol;
                     const int cell = packet_cell_position(
                             kPacketDataStart + symbol_index * kPacketWordsPerFrame + worst_word);
                     actual_byte = static_cast<uint8_t>((actual_byte << 1)
@@ -250,10 +250,10 @@ int main(int argc, char** argv) {
             } catch (const std::exception& error) {
                 std::fprintf(stderr, "frame %d packet decode failed: %s; worst RS word %d has %d/255 byte errors (limit 35)\\n",
                         sequence, error.what(), worst_word, worst_byte_errors);
-                std::fprintf(stderr, "carrier bit errors by frequency channel: %d %d %d %d %d %d\\n",
-                        carrier_channel_errors[0], carrier_channel_errors[1],
-                        carrier_channel_errors[2], carrier_channel_errors[3],
-                        carrier_channel_errors[4], carrier_channel_errors[5]);
+                std::fprintf(stderr, "carrier bit errors by channel:");
+                for (int channel = 0; channel < kPacketBitsPerSymbol; ++channel)
+                    std::fprintf(stderr, " %d", carrier_channel_errors[channel]);
+                std::fprintf(stderr, "\\n");
                 std::fprintf(stderr, "confidence erasures captured %d/%d actual byte errors; worst error rank %d (erasure limit %d)\\n",
                         erased_actual_errors, worst_byte_errors, worst_error_erasure_rank,
                         kPacketErasureBytesPerWord);
@@ -271,12 +271,12 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "FAIL: full binary-video-binary roundtrip differs\n");
             return 1;
         }
-        const double seconds = static_cast<double>(kFrames) / 24.0;
-        std::printf("PASS: native binary-video-binary roundtrip: %zu bytes, %.0f bytes/s, 24/24 frames exact\n",
+        const double seconds = static_cast<double>(kFrames) / 60.0;
+        std::printf("PASS: native binary-video-binary roundtrip: %zu bytes, %.0f bytes/s, 60/60 frames exact\n",
                 recovered.size(), recovered.size() / seconds);
         return 0;
     }
     std::printf("Encoded native packet stream: %zu bytes in %d frames (%.0f bytes/s)\n",
-            source.size(), kFrames, source.size() * 24.0 / kFrames);
+            source.size(), kFrames, source.size() * 60.0 / kFrames);
     return 0;
 }
