@@ -77,16 +77,16 @@ int main(int argc, char** argv) {
             return 2;
         }
         repeat_frames = static_cast<int>(value);
+    }
     uint32_t data_seed = 0x91e10da5u;
     if (argc >= 8) {
         char* end = nullptr;
         const unsigned long value = std::strtoul(argv[7], &end, 10);
         if (end == argv[7] || *end != '\0' || value > 0xfffffffful) {
-            std::fprintf(stderr, "invalid data seed\\n");
+            std::fprintf(stderr, "invalid data seed\n");
             return 2;
         }
         data_seed = static_cast<uint32_t>(value);
-    }
     }
     FILE* video = std::fopen(argv[2], encode ? "wb" : "rb");
     FILE* symbol_file = std::fopen(argv[3], encode ? "wb" : "rb");
