@@ -27,7 +27,7 @@ public class FramePacketCodecTest {
         FramePacketCodec.DecodedFrame decoded = FramePacketCodec.decodeFrame(symbols);
         assertEquals(0, decoded.sequence);
         assertEquals(1, decoded.totalFrames);
-        assertEquals(7, decoded.formatVersion);
+        assertEquals(8, decoded.formatVersion);
         assertEquals(FramePacketCodec.PAYLOAD_BYTES_PER_FRAME, decoded.payloadCapacity);
         assertTrue(Arrays.equals(source, decoded.payload));
     }
@@ -52,7 +52,9 @@ public class FramePacketCodecTest {
                 for (int bit = 0; bit < FramePacketCodec.SYMBOL_BITS; bit++) {
                     int bitIndex = nibble * FramePacketCodec.SYMBOL_BITS + bit;
                     expected <<= 1;
-                    expected |= (reference[bitIndex / 8] >>> (7 - bitIndex % 8)) & 1;
+                    if (bitIndex < FramePacketCodec.CODEWORD_BYTES * 8) {
+                        expected |= (reference[bitIndex / 8] >>> (7 - bitIndex % 8)) & 1;
+                    }
                 }
                 int symbol = symbols[FramePacketCodec.codewordCellPosition(word, nibble)];
                 assertEquals(expected, symbol);
@@ -71,7 +73,7 @@ public class FramePacketCodecTest {
             for (int error = 0; error < 35; error++) {
                 int bitIndex = error * 8;
                 int symbolIndex = bitIndex / FramePacketCodec.SYMBOL_BITS;
-                int symbolBit = 5 - bitIndex % FramePacketCodec.SYMBOL_BITS;
+                int symbolBit = FramePacketCodec.SYMBOL_BITS - 1 - bitIndex % FramePacketCodec.SYMBOL_BITS;
                 int cell = FramePacketCodec.codewordCellPosition(word, symbolIndex);
                 symbols[cell] ^= 1 << symbolBit;
             }
@@ -101,7 +103,7 @@ public class FramePacketCodecTest {
         for (int copy = 0; copy < 1; copy++) {
             for (int n = 0; n < FramePacketCodec.HEADER_SYMBOLS; n++) {
                 int cell = FramePacketCodec.headerCellPosition(copy, n);
-                symbols[cell] ^= 0x3F;
+                symbols[cell] ^= (1 << FramePacketCodec.SYMBOL_BITS) - 1;
             }
         }
 
@@ -115,7 +117,7 @@ public class FramePacketCodecTest {
         int[] symbols = FramePacketCodec.encodeFrame(0, 1, 3, 3,
                 false, crc(source), source, 0, source.length);
         for (int copy = 0; copy < FramePacketCodec.HEADER_REPETITIONS; copy++) {
-            symbols[FramePacketCodec.headerCellPosition(copy, 8)] ^= 0x3F;
+            symbols[FramePacketCodec.headerCellPosition(copy, 8)] ^= (1 << FramePacketCodec.SYMBOL_BITS) - 1;
         }
         try {
             FramePacketCodec.decodeFrame(symbols);

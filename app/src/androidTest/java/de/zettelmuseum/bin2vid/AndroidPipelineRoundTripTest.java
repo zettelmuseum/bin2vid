@@ -43,7 +43,7 @@ public final class AndroidPipelineRoundTripTest {
         Uri videoUri = uri("video");
         Uri outputUri = uri("output");
 
-        // Exactly 24 complete v7 frames: 150,144 payload bytes in one second.
+        // Exactly 60 complete v8 frames: 684,480 theoretical payload bytes in one second.
         byte[] source = new byte[FramePacketCodec.PAYLOAD_BYTES_PER_FRAME
                 * FramePacketCodec.FRAME_RATE];
         new Random(0xB2D2026L).nextBytes(source);
@@ -77,6 +77,28 @@ public final class AndroidPipelineRoundTripTest {
                 }
             }
             assertTrue("MP4 duration is missing", durationUs > 0);
+            boolean checkedVideoTrack = false;
+            for (int i = 0; i < probe.getTrackCount(); i++) {
+                MediaFormat format = probe.getTrackFormat(i);
+                if (format.containsKey(MediaFormat.KEY_MIME)
+                        && format.getString(MediaFormat.KEY_MIME).startsWith("video/")) {
+                    checkedVideoTrack = true;
+                    assertEquals(1280, format.getInteger(MediaFormat.KEY_WIDTH));
+                    assertEquals(720, format.getInteger(MediaFormat.KEY_HEIGHT));
+                    if (format.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+                        assertEquals(60, format.getInteger(MediaFormat.KEY_FRAME_RATE));
+                    }
+                    if (format.containsKey(MediaFormat.KEY_COLOR_STANDARD)) {
+                        assertEquals(MediaFormat.COLOR_STANDARD_BT709,
+                                format.getInteger(MediaFormat.KEY_COLOR_STANDARD));
+                    }
+                    if (format.containsKey(MediaFormat.KEY_COLOR_RANGE)) {
+                        assertEquals(MediaFormat.COLOR_RANGE_LIMITED,
+                                format.getInteger(MediaFormat.KEY_COLOR_RANGE));
+                    }
+                }
+            }
+            assertTrue("MP4 video track was not found", checkedVideoTrack);
             double recoveredBytesPerSecond = recovered.length * 1000000.0 / durationUs;
             assertTrue("Recovered payload rate is " + recoveredBytesPerSecond + " bytes/s",
                     recoveredBytesPerSecond >= 150000.0);
