@@ -394,7 +394,7 @@ jobs:
       - name: Compare two and three smooth chroma carriers per color plane
         run: |
           set -eux
-          for COUNT in 1 2 3; do
+          for COUNT in 0 1 2 3; do
             /tmp/bin2vid-native-combined-test encode /tmp/bin2vid-combined-count-$COUNT-input.yuv /tmp/bin2vid-combined-count-$COUNT-original.bin 24301 34 "$COUNT"
             /tmp/bin2vid-native-combined-test verify /tmp/bin2vid-combined-count-$COUNT-input.yuv /tmp/bin2vid-combined-count-$COUNT-original.bin 24301 34 "$COUNT"
             ffmpeg -y -v error -f rawvideo -pixel_format yuv420p -video_size 1280x720 -framerate 60 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -i /tmp/bin2vid-combined-count-$COUNT-input.yuv -an -c:v libx264 -preset slow -profile:v high -level:v 3.2 -b:v 12M -minrate 12M -maxrate 12M -bufsize 24M -x264-params nal-hrd=cbr:force-cfr=1 -r 60 -fps_mode cfr -g 120 -keyint_min 120 -sc_threshold 0 -threads 4 -field_order progressive -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -pix_fmt yuv420p -movflags +faststart -video_track_timescale 60000 /tmp/bin2vid-combined-count-$COUNT-12m.mp4

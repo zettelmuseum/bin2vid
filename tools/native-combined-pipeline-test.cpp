@@ -67,8 +67,8 @@ int main(int argc, char** argv) {
     if (argc == 7) {
         char* end = nullptr;
         const long value = std::strtol(argv[6], &end, 10);
-        if (end == argv[6] || *end != '\0' || value < 1 || value > kChromaCarriers) {
-            std::fprintf(stderr, "carriers per plane must be between 1 and 4\n");
+        if (end == argv[6] || *end != '\0' || value < 0 || value > kChromaCarriers) {
+            std::fprintf(stderr, "carriers per plane must be between 0 and 4\n");
             return 2;
         }
         active_carriers = static_cast<int>(value);
